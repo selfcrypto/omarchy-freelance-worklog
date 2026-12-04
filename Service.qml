@@ -337,9 +337,11 @@ Item {
     run(args, done)
   }
 
-  function discard(done) {
+  // id: the session the panel's confirmation asked about; the helper refuses
+  // when another one is active. IPC sends none: it discards the current one.
+  function discard(done, id) {
     prompt = null
-    run(["discard"], done)
+    run(["discard"].concat(id ? ["--id", String(id)] : []), done)
   }
 
   function addSession(segments, summary, tags, done, company, billIn) {

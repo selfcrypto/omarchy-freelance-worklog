@@ -8,7 +8,7 @@ Budget 15 KB.
 | Thing | State |
 |---|---|
 | Version | 0.3.13 (`d0d3cd3`) on GitHub `main`, tag `v0.3.13` one commit earlier (`643622b`, changelog fix after it), `[Verify]` #15659 retargeted to it on 2026-11-25 (opened for 0.3.12 on 2026-11-22). 0.3.11 (`e1b8a83`) is the last verified (#13941, approved 2026-11-11) |
-| Tests | 115 helper (`tests/test_worklog.py`, `tests/test_companies.py`), 42 Model.js, 33 QML (KeyField, TimeField), clipboard (`tests/paste/run.sh`), helper runner (`tests/helper/run.sh`), render check (`tests/render/run.sh`), panel forms (`tests/panel/run.py`), all passing; `omarchy plugin validate` clean |
+| Tests | 117 helper (`tests/test_worklog.py`, `tests/test_companies.py`), 42 Model.js, 33 QML (KeyField, TimeField), clipboard (`tests/paste/run.sh`), helper runner (`tests/helper/run.sh`), render check (`tests/render/run.sh`), panel forms (`tests/panel/run.py`, discard bound to its session), all passing; `omarchy plugin validate` clean |
 | Review | 0.3.8: first-look design pass, gpt-6-astra, medium, and a Claude Fable agent, blind and in parallel, before the code (findings reproduced, built in; see decisions). The code itself is not reviewed. 0.3.6: gpt-6-astra, medium, and a Claude Fable agent, blind and in parallel (4 + 7 findings, all reproduced, 9 fixed with tests; see decisions). Codex gpt-6.1-sol, medium: v1 (13 findings) and v2 (13 findings), all confirmed and fixed with tests (`docs/decisions.md`). Design: gpt-6-astra, medium, 2026-10-28 (2 defects, 8 improvements). 0.3.0: gpt-6.1-sol, medium (8 defects, all reproduced, fixed with tests; see decisions) |
 
 ## Pending
@@ -26,6 +26,7 @@ Budget 15 KB.
 
 ## Done
 
+- **2026-12-04.** A discard confirmed in the panel carries the id of the session its dialog asked about; the helper refuses it under the lock when another session is active (marketplace review of 0.3.13, Medium). The terms delete dialog sends the company base it opened on. Branch `fix/discard-bound-to-session`, not released, not checked live.
 - **2026-11-25.** The session form's cycle chips sit behind a "Bill in a different cycle" switch, on when the session has a `billIn`; off bills it in the cycle of its dates. The render check covers the switch on with its chips. Committed locally, not released.
 - **2026-11-25.** A form left open (add or edit a session, the review, the live form, company and contract) is still there, as typed, when the panel opens again, with the keyboard in the field it was in. Saves carry the fingerprint of what their form loaded and the helper refuses one over a record changed elsewhere; a review or live form whose session moved on reopens fresh. Reviewed twice by gpt-6-astra, medium (2 findings, then 1 in IPC `target`; all confirmed and fixed). `tests/panel/run.py` drives Panel.qml under qs. Committed locally, not released.
 - **2026-11-24.** A session can be billed in a chosen cycle: "Billed in" chips in the session form (the cycle before, its own, the next), `billIn` on the session. Its hours count in that cycle's package or extra hours and leave the cycle of its dates; days, weeks and charts keep the true dates. The month page marks the rows and lists the carried sessions first; reports keep the true date and say how many hours are carried. Committed locally, not released, not checked live.

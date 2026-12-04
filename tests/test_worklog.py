@@ -124,6 +124,28 @@ class Helper(unittest.TestCase):
         self.assertFalse(self.has_active())
         self.assertFalse(os.path.exists(os.path.join(self.dir, "worklog.json")))
 
+    def test_discard_spares_a_session_that_replaced_its_own(self):
+        # The panel's dialog asked about the first session; elsewhere it was
+        # confirmed and a second one started before Discard was pressed.
+        first = self.run_cmd("start", now="2026-10-27T08:00:00Z")["view"]["active"]["id"]
+        self.run_cmd("stop", now="2026-10-27T09:00:00Z")
+        self.run_cmd("confirm", "--summary", "kept", now="2026-10-27T09:01:00Z")
+        second = self.run_cmd("start", now="2026-10-27T09:30:00Z")["view"]["active"]["id"]
+        before = self.files()
+        r = self.run_cmd("discard", "--id", first, now="2026-10-27T09:40:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("changed", "The session changed. Nothing was discarded."))
+        self.assertEqual(self.files(), before)
+        self.assertEqual(self.active()["session"]["id"], second)
+        # Gone elsewhere: also refused, never a silent no-op.
+        self.run_cmd("discard", now="2026-10-27T09:45:00Z")
+        self.assertEqual(self.run_cmd("discard", "--id", second, now="2026-10-27T09:46:00Z", ok=False)["field"], "changed")
+
+    def test_discard_of_its_own_session_survives_a_pause(self):
+        sid = self.run_cmd("start", now="2026-10-27T08:00:00Z")["view"]["active"]["id"]
+        self.run_cmd("pause", "--reason", "idle", now="2026-10-27T08:30:00Z")
+        self.run_cmd("discard", "--id", sid, now="2026-10-27T08:40:00Z")
+        self.assertFalse(self.has_active())
+
     def test_draft_survives(self):
         self.run_cmd("start", now="2026-10-27T08:00:00Z")
         self.run_cmd("draft", "--summary", "half written", "--tags", "a,b")

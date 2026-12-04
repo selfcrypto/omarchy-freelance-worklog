@@ -47,6 +47,9 @@ Panel {
   property string reviewBase: ""
   property string formBase: ""
   property string confirmAction: ""
+  // The live session a discard dialog asked about: the helper refuses the
+  // discard when another session is active by the time it is confirmed.
+  property string discardId: ""
 
   // History: one week at a time.
   property string historyWeek: "this"
@@ -534,6 +537,7 @@ Panel {
     dialog.selectedIndex = 0
     if (row.kind === "period") {
       formCompanyId = row.company.id
+      formBase = row.company.base || ""
       formFrom = row.period.from
       confirmAction = "deletePeriod"
       var c = row.company
@@ -609,6 +613,7 @@ Panel {
   function askDestroy() {
     if (editorMode === "review") {
       confirmAction = "discard"
+      discardId = view && view.active ? view.active.id : ""
       dialog.message = "Discard this session? " + Model.fmtDuration(editor.check.error ? svc.sessionSec : editor.check.workedSec) + " will not be recorded."
       dialog.confirmText = "Discard"
     } else {
@@ -625,6 +630,7 @@ Panel {
   function askDiscard() {
     if (!ready || sessionState === "idle") return
     confirmAction = "discard"
+    discardId = view && view.active ? view.active.id : ""
     dialog.message = "Discard this session? " + Model.fmtDuration(svc.sessionSec) + " since " + Model.localHM(activeSince) + " will not be recorded."
     dialog.confirmText = "Discard"
     dialog.selectedIndex = 0
@@ -650,11 +656,14 @@ Panel {
       root.companiesMode = "list"
       keyCatcher.forceActiveFocus()
     }
-    if (confirmAction === "discard") svc.discard(function() { root.go("track") })
+    if (confirmAction === "discard") svc.discard(function(r) {
+      if (r && !r.ok && String(r.error).indexOf("no-op") !== 0) root.svc.notify("Worklog", r.error)
+      root.go("track")
+    }, discardId)
     else if (confirmAction === "delete") svc.deleteSession(editingId, function() { root.go(root.returnPage === "month" ? "month" : "history") })
     else if (confirmAction === "archive") svc.company("archive", { id: formCompanyId }, back)
     else if (confirmAction === "deleteCompany") svc.company("delete", { id: formCompanyId }, back)
-    else if (confirmAction === "deletePeriod") svc.contract("delete", { id: formCompanyId, from: formFrom }, back)
+    else if (confirmAction === "deletePeriod") svc.contract("delete", { id: formCompanyId, from: formFrom, base: formBase }, back)
     confirmAction = ""
   }
 

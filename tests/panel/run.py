@@ -8,6 +8,8 @@ Checks:
   ended it) opens fresh with the session's real times and sends its reviewBase
 - a session edit kept across a close sends the base it loaded, so the helper
   refuses it once the session changed elsewhere (tests/test_worklog.py)
+- a discard dialog opened on one session and confirmed after another replaced
+  it sends the first session's id, and the helper's refusal reaches a toast
 """
 import json
 import os
@@ -79,6 +81,11 @@ ShellRoot {
     function updateSession(id, segments, summary, tags, done, company, billIn, base) {
       console.log("PROBE update base", base === test.views.saved.recent[0].base ? "loaded" : "other")
     }
+    function discard(done, id) {
+      console.log("PROBE discard id", id === test.views.first.active.id ? "asked" : (id === test.views.second.active.id ? "replacement" : "none"))
+      done({ ok: false, error: "The session changed. Nothing was discarded.", field: "changed" })
+    }
+    function notify(title, body) { console.log("PROBE notify", body) }
   }
   QtObject {
     id: fakeBar
@@ -124,8 +131,11 @@ ShellRoot {
       if (step === 11) {
         console.log("PROBE edit", panel.page, panel.editorMode, "summary", panel.probeEditor.summaryText)
         panel.submitEditor(panel.probeEditor.check.segments, panel.probeEditor.summaryText, "", false)
-        Qt.quit()
+        svc.view = test.views.first
+        panel.go("track")
       }
+      if (step === 12) { panel.askDiscard(); svc.view = test.views.second }
+      if (step === 13) { panel.runConfirmed(); console.log("PROBE after", panel.page); Qt.quit() }
     }
   }
 }
@@ -156,6 +166,10 @@ def main():
         views["ended"] = helper("12:00", "stop")
         views["saved"] = helper("12:01", "confirm", "--summary", "Original")
         views["corrected"] = helper("12:02", "update", "--id", views["saved"]["recent"][0]["id"], "--summary", "Corrected elsewhere")
+        # A discard dialog opens on the first; elsewhere it ends and another starts.
+        views["first"] = helper("12:10", "start")
+        helper("12:20", "discard")
+        views["second"] = helper("12:30", "start")
 
         for f in REPO.glob("*.qml"):
             shutil.copy(f, p / f.name)
@@ -184,6 +198,9 @@ def main():
             "confirm rows 2 base current",
             "edit editor edit summary Original",
             "update base loaded",
+            "discard id asked",
+            "notify The session changed. Nothing was discarded.",
+            "after track",
         ]
         if probe != want or r.returncode != 0:
             print(r.stdout)

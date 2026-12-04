@@ -779,6 +779,10 @@ class Companies(unittest.TestCase):
         self.assertEqual([c for c in self.log()["companies"] if c["id"] == cid][0]["name"], "Acme Two")
         args[args.index("--base") + 1] = renamed["base"]
         self.run_cmd(*args)
+        # A delete confirmed over terms changed since its dialog opened.
+        r = self.run_cmd("contract", "--action", "delete", "--id", cid, "--from", "2026-11-21", "--base", renamed["base"], ok=False)
+        self.assertEqual(r["field"], "from")
+        self.assertIn("2026-11-21", [k["from"] for k in [c for c in self.log()["companies"] if c["id"] == cid][0]["contracts"]])
 
 
 if __name__ == "__main__":

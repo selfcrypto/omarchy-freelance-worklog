@@ -1541,6 +1541,10 @@ def cmd_confirm(store, args, now):
 
 
 def cmd_discard(store, args, now):
+    """--id: the session a confirmation asked about. Another session active by
+    now (ended and replaced elsewhere while the dialog was open) is refused."""
+    if args.id is not None and (store.active or {}).get("session", {}).get("id") != args.id:
+        raise Refusal("The session changed. Nothing was discarded.", "changed")
     need_state(store, "running", "paused", "ending")
     store.active = None
 
