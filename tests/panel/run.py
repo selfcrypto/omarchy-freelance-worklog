@@ -10,6 +10,8 @@ Checks:
   refuses it once the session changed elsewhere (tests/test_worklog.py)
 - a discard dialog opened on one session and confirmed after another replaced
   it sends the first session's id, and the helper's refusal reaches a toast
+- a review whose session was replaced by another ending one (no idle view in
+  between) leaves for Track, and its Discard sends the reviewed session's id
 """
 import json
 import os
@@ -82,7 +84,8 @@ ShellRoot {
       console.log("PROBE update base", base === test.views.saved.recent[0].base ? "loaded" : "other")
     }
     function discard(done, id) {
-      console.log("PROBE discard id", id === test.views.first.active.id ? "asked" : (id === test.views.second.active.id ? "replacement" : "none"))
+      console.log("PROBE discard id", id === test.views.first.active.id ? "asked"
+        : (id === test.views.endA.active.id ? "reviewed" : (id === test.views.endB.active.id ? "replacement" : "none")))
       done({ ok: false, error: "The session changed. Nothing was discarded.", field: "changed" })
     }
     function notify(title, body) { console.log("PROBE notify", body) }
@@ -135,7 +138,16 @@ ShellRoot {
         panel.go("track")
       }
       if (step === 12) { panel.askDiscard(); svc.view = test.views.second }
-      if (step === 13) { panel.runConfirmed(); console.log("PROBE after", panel.page); Qt.quit() }
+      if (step === 13) { panel.runConfirmed(); console.log("PROBE after", panel.page); svc.view = test.views.endA; panel.go("review") }
+      // Elsewhere the reviewed session is confirmed and another one ends:
+      // the view goes from ending to ending with no idle view in between.
+      if (step === 14) { svc.view = test.views.endB }
+      if (step === 15) {
+        console.log("PROBE replaced review", panel.page)
+        panel.askDestroy(); panel.runConfirmed(); console.log("PROBE after", panel.page)
+        // A dialog with no session id sends no discard at all.
+        panel.confirmAction = "discard"; panel.discardId = ""; panel.runConfirmed(); Qt.quit()
+      }
     }
   }
 }
@@ -170,6 +182,10 @@ def main():
         views["first"] = helper("12:10", "start")
         helper("12:20", "discard")
         views["second"] = helper("12:30", "start")
+        views["endA"] = helper("12:40", "stop")
+        helper("12:41", "confirm", "--summary", "A")
+        helper("12:50", "start")
+        views["endB"] = helper("13:00", "stop")
 
         for f in REPO.glob("*.qml"):
             shutil.copy(f, p / f.name)
@@ -201,6 +217,11 @@ def main():
             "discard id asked",
             "notify The session changed. Nothing was discarded.",
             "after track",
+            "replaced review track",
+            "discard id reviewed",
+            "notify The session changed. Nothing was discarded.",
+            "after track",
+            "notify The session changed. Nothing was discarded.",
         ]
         if probe != want or r.returncode != 0:
             print(r.stdout)

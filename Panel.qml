@@ -45,6 +45,9 @@ Panel {
   // elsewhere since (another monitor's panel, the command line) is refused.
   property string editingBase: ""
   property string reviewBase: ""
+  // The session the review page loaded: its Discard asks about this one,
+  // not whichever session the view holds by the time the button is pressed.
+  property string reviewId: ""
   property string formBase: ""
   property string confirmAction: ""
   // The live session a discard dialog asked about: the helper refuses the
@@ -148,6 +151,7 @@ Panel {
     if (target === "review") {
       editorMode = "review"
       reviewBase = view.active.reviewBase || ""
+      reviewId = view.active.id || ""
       editor.load(Model.rowsFromSegments(view.active.segments), view.active.draft.summary, view.active.draft.tags, view.active.company || svc.currentCompany)
       Qt.callLater(editor.focusSummary)
       return
@@ -232,7 +236,13 @@ Panel {
   }
   Connections {
     target: root.svc
-    function onViewChanged() { if (root.page === "month") monthReload.restart() }
+    function onViewChanged() {
+      if (root.page === "month") monthReload.restart()
+      // The review's session was confirmed or discarded elsewhere and another
+      // one ended since, with no view in between that left the ending state.
+      var a = root.view ? root.view.active : null
+      if (root.opened && root.page === "review" && root.sessionState === "ending" && a && a.id !== root.reviewId) root.go("track")
+    }
   }
 
   // The cycle the month page cannot go past: the one holding today.
@@ -613,7 +623,7 @@ Panel {
   function askDestroy() {
     if (editorMode === "review") {
       confirmAction = "discard"
-      discardId = view && view.active ? view.active.id : ""
+      discardId = reviewId
       dialog.message = "Discard this session? " + Model.fmtDuration(editor.check.error ? svc.sessionSec : editor.check.workedSec) + " will not be recorded."
       dialog.confirmText = "Discard"
     } else {
@@ -656,7 +666,10 @@ Panel {
       root.companiesMode = "list"
       keyCatcher.forceActiveFocus()
     }
-    if (confirmAction === "discard") svc.discard(function(r) {
+    // A dialog without the id it asked about sends nothing: an empty id
+    // would discard whichever session is active.
+    if (confirmAction === "discard" && discardId === "") { svc.notify("Worklog", "The session changed. Nothing was discarded."); go("track") }
+    else if (confirmAction === "discard") svc.discard(function(r) {
       if (r && !r.ok && String(r.error).indexOf("no-op") !== 0) root.svc.notify("Worklog", r.error)
       root.go("track")
     }, discardId)
