@@ -77,7 +77,7 @@ ShellRoot {
   id: test
   property var views: __VIEWS__
   property var awayPrompt: ({ reason: "idle", awaySec: 600, since: views.pausedA.active.lastEnd, id: views.pausedA.active.id,
-    pause: views.pausedA.active.segments[views.pausedA.active.segments.length - 1].start })
+    pause: views.pausedA.active.pause })
   QtObject {
     id: svc
     property bool ready: true
@@ -507,7 +507,7 @@ def main():
         pb = both["paused"]["active"]
         env["WORKLOG_NOW"] = "2026-11-25T13:46:00Z"
         out = subprocess.run([sys.executable, "-I", str(REPO / "worklog.py"), "--stdin"], env=env, capture_output=True, text=True,
-                             input=json.dumps(["unpause", "--id", pb["id"], "--pause", pb["pause"] if "pause" in pb else pb["segments"][-1]["start"]]))
+                             input=json.dumps(["unpause", "--id", pb["id"], "--pause", pb["pause"]]))
         both["overlap"] = json.loads(out.stdout)
         assert not both["overlap"]["ok"] and both["overlap"]["field"] != "changed", both["overlap"]
         views["running"] = helper("13:47", "resume")
@@ -576,12 +576,12 @@ def main():
         r, probe = service_checks(svc_dir, {"pausedA": views["pausedA"], "pausedB": views["pausedB"]})
         want = [
             "summon away", "prompt A",
-            "run " + json.dumps(["unpause", "--id", a["id"], "--pause", a["segments"][-1]["start"]], separators=(",", ":")),
+            "run " + json.dumps(["unpause", "--id", a["id"], "--pause", a["pause"]], separators=(",", ":")),
             "notify The pause changed. Nothing was done.",
             'run ["view"]', "summon away", "answered changed prompt B",
-            "run " + json.dumps(["resume", "--id", b["id"], "--pause", b["segments"][-1]["start"]], separators=(",", ":")),
+            "run " + json.dumps(["resume", "--id", b["id"], "--pause", b["pause"]], separators=(",", ":")),
             'run ["resume"]',
-            "run " + json.dumps(["announce", "--id", b["id"], "--pause", b["segments"][-1]["start"]], separators=(",", ":")),
+            "run " + json.dumps(["announce", "--id", b["id"], "--pause", b["pause"]], separators=(",", ":")),
             "summon away", "tick prompt B",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
@@ -596,14 +596,14 @@ def main():
         shutil.copytree(p, both_dir, symlinks=True, ignore=shutil.ignore_patterns("service", "both", "data", "runtime", "shell.qml"))
         (both_dir / "runtime").mkdir(mode=0o700)
         r, probe = both_checks(both_dir, both)
-        unpause = "run " + json.dumps(["unpause", "--id", pb["id"], "--pause", pb["segments"][-1]["start"]], separators=(",", ":"))
+        unpause = "run " + json.dumps(["unpause", "--id", pb["id"], "--pause", pb["pause"]], separators=(",", ":"))
         want = [
             "summon away",
             unpause, "notify " + both["overlap"]["error"], 'run ["view"]', "overlap page away prompt kept announced false",
-            "run " + json.dumps(["resume", "--id", pb["id"], "--pause", pb["segments"][-1]["start"]], separators=(",", ":")),
+            "run " + json.dumps(["resume", "--id", pb["id"], "--pause", pb["pause"]], separators=(",", ":")),
             "notify helper timed out; the change may have been saved, check before trying again",
             'run ["view"]', "stopped page away prompt kept announced false", 'run ["view"]',
-            "run " + json.dumps(["stop", "--id", pb["id"], "--pause", pb["segments"][-1]["start"]], separators=(",", ":")),
+            "run " + json.dumps(["stop", "--id", pb["id"], "--pause", pb["pause"]], separators=(",", ":")),
             'run ["view"]', "busy page away prompt kept announced false",
             unpause, "notify The pause changed. Nothing was done.", 'run ["view"]', "ended page track prompt none announced true",
         ]

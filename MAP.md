@@ -5,7 +5,7 @@
 | What | Where | Also moves |
 |---|---|---|
 | A state transition (start, pause, stop, confirm…) | `worklog.py` (`cmd_*`, `MUTATING`) | `Service.qml` action function, `tests/test_worklog.py` |
-| What pauses automatically, and the return prompt | `Service.qml` (lock probe, `armIdle`, `idleChanged`, tick, `checkReturn`, `promptCurrent`, `promptRun`); helper `check_pause` | `Panel.qml` away page, `answerAway` |
+| What pauses automatically, and the return prompt | `Service.qml` (lock probe, `armIdle`, `idleChanged`, tick, `checkReturn`, `promptCurrent`, `promptRun`); helper `check_pause`, `pause_id`, `start_pause`, `end_pause` (`pauseId`) | `Panel.qml` away page, `answerAway` |
 | Week, cycle, trend or money figures | `worklog.py` (`build_view`, `week_figures`, `cycle_figures`, `cycle_parts`, `money`) | `Model.js` (`weekLive`, `cycleLive`, `money`), the three test files |
 | Billing cycles (anchor day, keys, labels) | `worklog.py` (`cycle_bounds`, `cycle_of`, `cycle_label`) | `Model.js` (`cycleBounds`, `cycleOf`, `cycleLabel`) must agree, both tested |
 | Companies, contract periods, extra hours | `worklog.py` (`cmd_company`, `cmd_contract`, `cmd_overage`, `clean_terms`, `terms_on`) | `Model.js` (`checkTerms`, `checkCycleRate`, `discountLine`, `extraDiscountLine`), `Panel.qml` companies page and `MoneyBlock` (Waive, the cycle's Rate form), `Service.qml` (`overage`, `overageRate`), `tests/test_companies.py` |

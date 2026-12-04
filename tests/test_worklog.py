@@ -174,19 +174,19 @@ class Helper(unittest.TestCase):
     def test_stale_away_prompt_changes_nothing(self):
         # A's prompt (automatic pause) is open; elsewhere A is discarded and
         # B starts and pauses on idle. Each away action carries A's id and pause.
-        v = self.run_cmd("start", now="2026-10-27T12:00:00Z")["view"]
-        self.run_cmd("pause", "--reason", "idle", now="2026-10-27T12:10:00Z")
-        a, a_pause = v["active"]["id"], v["active"]["segments"][-1]["start"]
+        self.run_cmd("start", now="2026-10-27T12:00:00Z")
+        v = self.run_cmd("pause", "--reason", "idle", now="2026-10-27T12:10:00Z")["view"]
+        a, a_pause = v["active"]["id"], v["active"]["pause"]
         self.run_cmd("discard", now="2026-10-27T12:11:00Z")
-        b = self.run_cmd("start", now="2026-10-27T13:00:00Z")["view"]["active"]
-        self.run_cmd("pause", "--reason", "idle", now="2026-10-27T13:10:00Z")
+        self.run_cmd("start", now="2026-10-27T13:00:00Z")
+        b = self.run_cmd("pause", "--reason", "idle", now="2026-10-27T13:10:00Z")["view"]["active"]
         before = self.files()
         for cmd in ("unpause", "resume", "announce", "stop"):
             r = self.run_cmd(cmd, "--id", a, "--pause", a_pause, now="2026-10-27T14:00:00Z", ok=False)
             self.assertEqual((r["field"], r["error"]), ("changed", "The pause changed. Nothing was done."), cmd)
         self.assertEqual(self.files(), before)
         # Another pause of the same session: the prompt of the first one is stale.
-        b_pause = b["segments"][-1]["start"]
+        b_pause = b["pause"]
         self.run_cmd("resume", "--id", b["id"], "--pause", b_pause, now="2026-10-27T14:00:00Z")
         self.run_cmd("pause", "--reason", "lock", now="2026-10-27T14:30:00Z")
         before = self.files()
@@ -195,16 +195,57 @@ class Helper(unittest.TestCase):
         self.assertEqual(self.files(), before)
         # The prompt of the pause in force counts it as work; one-shot
         # commands without identity still act on the current session.
-        now_pause = self.active()["session"]["segments"][-1]["start"]
+        now_pause = self.run_cmd("view", now="2026-10-27T15:00:00Z")["view"]["active"]["pause"]
         self.run_cmd("unpause", "--id", b["id"], "--pause", now_pause, now="2026-10-27T15:00:00Z")
         self.assertIsNone(self.active()["session"]["segments"][-1]["end"])
         self.run_cmd("pause", now="2026-10-27T15:10:00Z")
         self.run_cmd("resume", now="2026-10-27T15:20:00Z")
         self.assertEqual(self.active()["state"], "running")
         # A running session is no pause to answer.
-        r = self.run_cmd("stop", "--id", b["id"], "--pause", self.active()["session"]["segments"][-1]["start"],
-                         now="2026-10-27T15:30:00Z", ok=False)
+        r = self.run_cmd("stop", "--id", b["id"], "--pause", now_pause, now="2026-10-27T15:30:00Z", ok=False)
         self.assertEqual(r["field"], "changed")
+
+    def test_old_prompt_never_answers_a_later_pause_of_the_same_segment(self):
+        # Count as work reopens the paused segment with its start, so a later
+        # pause of it ends a segment with the same start: each pause still
+        # has its own identity, and the first prompt is refused.
+        self.run_cmd("start", now="2026-11-25T08:00:00Z")
+        first = self.run_cmd("pause", "--reason", "idle", now="2026-11-25T09:00:00Z")["view"]["active"]
+        self.run_cmd("unpause", "--id", first["id"], "--pause", first["pause"], now="2026-11-25T09:10:00Z")
+        second = self.run_cmd("pause", "--reason", "idle", now="2026-11-25T10:00:00Z")["view"]["active"]
+        self.assertEqual(second["segments"][-1]["start"], first["segments"][-1]["start"])
+        self.assertNotEqual(second["pause"], first["pause"])
+        before = self.files()
+        for cmd in ("unpause", "resume", "announce", "stop"):
+            r = self.run_cmd(cmd, "--id", first["id"], "--pause", first["pause"], now="2026-11-25T10:30:00Z", ok=False)
+            self.assertEqual(r["field"], "changed", cmd)
+        self.assertEqual(self.files(), before)
+        # The pause's own prompt is answered; an edit of the paused end keeps it.
+        edited = self.run_cmd("edit-active", "--segments", json.dumps([{"start": "2026-11-25T08:00:00Z", "end": "2026-11-25T09:55:00Z"}]),
+                              now="2026-11-25T10:30:00Z")["view"]["active"]
+        self.assertEqual(edited["pause"], second["pause"])
+        self.run_cmd("unpause", "--id", second["id"], "--pause", second["pause"], now="2026-11-25T10:30:00Z")
+        self.assertEqual(self.active()["state"], "running")
+        self.assertNotIn("pauseId", self.active())
+        # Back from the review and the restart pause are pauses of their own.
+        self.run_cmd("stop", now="2026-11-25T11:00:00Z")
+        back = self.run_cmd("back", now="2026-11-25T11:01:00Z")["view"]["active"]
+        self.assertTrue(back["pause"].startswith("p_"))
+
+    def test_pause_identity_of_an_active_file_without_pause_id(self):
+        # active.json written before pauseId: the paused segment's start.
+        self.run_cmd("start", now="2026-11-25T08:00:00Z")
+        self.run_cmd("pause", "--reason", "idle", now="2026-11-25T09:00:00Z")
+        path = os.path.join(self.dir, "active.json")
+        with open(path) as f:
+            active = json.load(f)
+        del active["pauseId"]
+        with open(path, "w") as f:
+            json.dump(active, f)
+        v = self.run_cmd("view", now="2026-11-25T09:10:00Z")["view"]
+        self.assertEqual(v["active"]["pause"], "2026-11-25T08:00:00Z")
+        self.run_cmd("unpause", "--id", v["active"]["id"], "--pause", v["active"]["pause"], now="2026-11-25T09:10:00Z")
+        self.assertEqual(self.active()["state"], "running")
 
     def test_draft_survives(self):
         self.run_cmd("start", now="2026-10-27T08:00:00Z")

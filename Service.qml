@@ -107,8 +107,8 @@ Item {
   property string lastErrorField: ""
   property bool locked: false
   // Set when the user is back from an automatic pause: { reason, awaySec,
-  // since, id, pause }; id and pause (the paused segment's start) say which
-  // pause it asks about.
+  // since, id, pause }; id and pause (the view's active.pause, new for every
+  // transition into paused) say which pause it asks about.
   property var prompt: null
   property double lastReminderMs: 0
   property double lastReviewToastMs: 0
@@ -422,8 +422,7 @@ Item {
   // another session or another pause is in force when the helper runs.
   function announce() {
     if (announced || !view || !view.active) return
-    var segs = view.active.segments
-    run(["announce", "--id", String(view.active.id), "--pause", segs.length ? String(segs[segs.length - 1].start) : ""])
+    run(["announce", "--id", String(view.active.id), "--pause", String(view.active.pause || "")])
   }
 
   // ------------------------------------------------------------ automatic pauses
@@ -431,20 +430,18 @@ Item {
   readonly property bool autoPaused: sessionState === "paused" && !announced
     && (pauseReason === "lock" || pauseReason === "idle" || pauseReason === "suspend" || pauseReason === "restart")
 
-  // The prompt still asks about the pause in force: same session, same paused segment.
+  // The prompt still asks about the pause in force: same session, same pause.
   function promptCurrent(p) {
     var a = view ? view.active : null
-    var segs = a ? a.segments : []
-    return sessionState === "paused" && !!a && a.id === p.id && segs.length > 0 && segs[segs.length - 1].start === p.pause
+    return sessionState === "paused" && !!a && a.id === p.id && !!a.pause && a.pause === p.pause
   }
 
   // Back at the machine after an automatic pause: ask, once.
   function checkReturn() {
     if (!autoPaused || prompt !== null || locked) return
     if (idleMonitor && idleMonitor.isIdle) return
-    var segs = view.active.segments
     prompt = { reason: pauseReason, awaySec: pauseSec, since: view.active.lastEnd,
-      id: view.active.id, pause: segs.length ? segs[segs.length - 1].start : "" }
+      id: view.active.id, pause: view.active.pause || "" }
     openRequested("away")
   }
 

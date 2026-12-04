@@ -1285,6 +1285,7 @@ def build_view(store, now):
             "since": segments[0]["start"] if segments else None,
             "openStart": open_seg["start"] if open_seg else None,
             "lastEnd": segments[-1].get("end") if segments else None,
+            "pause": pause_id(a),
             "source": a["session"].get("source", "timer"),
         }
     return {
@@ -1361,17 +1362,39 @@ def check_active_id(store, args, error):
 PAUSE_CHANGED = "The pause changed. Nothing was done."
 
 
+def start_pause(active):
+    """Every transition into paused gets a new pauseId: Count as work reopens
+    the paused segment with its start, so a later pause of it needs another
+    identity than the one an old prompt carries."""
+    active["state"] = "paused"
+    active["pauseId"] = "p_" + secrets.token_hex(6)
+
+
+def pause_id(active):
+    """The identity of the pause in force, None when not paused. An
+    active.json written before pauseId existed falls back to the start of the
+    paused segment, the identity prompts carried then."""
+    if not active or active["state"] != "paused" or not active["session"]["segments"]:
+        return None
+    token = active.get("pauseId")
+    return token if isinstance(token, str) and token else active["session"]["segments"][-1]["start"]
+
+
+def end_pause(active, state):
+    active["state"] = state
+    active.pop("pauseId", None)
+
+
 def check_pause(store, args):
-    """--id and --pause: the session and paused segment (its start) an away
-    prompt asked about. Another session, another pause of the same session or
-    no pause at all is refused; without either the command acts on the current
-    session, as IPC and the command line do."""
+    """--id and --pause: the session and pause (pause_id) an away prompt asked
+    about. Another session, another pause of the same session or no pause at
+    all is refused; without either the command acts on the current session,
+    as IPC and the command line do."""
     if args.id is None and args.pause is None:
         return
     check_active_id(store, args, PAUSE_CHANGED)
-    a = store.active
-    segs = a["session"]["segments"] if a else []
-    if not a or a["state"] != "paused" or not segs or (args.pause is not None and segs[-1]["start"] != args.pause):
+    current = pause_id(store.active)
+    if current is None or (args.pause is not None and current != args.pause):
         raise Refusal(PAUSE_CHANGED, "changed")
 
 
@@ -1429,7 +1452,7 @@ def cmd_pause(store, args, now):
     reason = args.reason if args.reason in PAUSE_REASONS else "manual"
     at = min(parse_iso(args.at), now) if args.at else now
     close_open(store, at, reason)
-    store.active["state"] = "paused"
+    start_pause(store.active)
     store.active["pauseReason"] = reason
     store.active["announced"] = reason == "manual"
 
@@ -1447,7 +1470,7 @@ def cmd_resume(store, args, now):
     segments = [dict(x) for x in store.active["session"]["segments"]] + [{"start": iso(at), "end": None}]
     check_no_overlap(store, segments, now, skip_id=store.active["session"]["id"])
     store.active["session"]["segments"] = segments
-    store.active["state"] = "running"
+    end_pause(store.active, "running")
     store.active["pauseReason"] = ""
     store.active["announced"] = True
     store.active["heartbeatAt"] = iso(now)
@@ -1462,7 +1485,7 @@ def cmd_unpause(store, args, now):
     segments[-1].pop("endReason", None)
     check_no_overlap(store, segments, now, skip_id=store.active["session"]["id"])
     store.active["session"]["segments"] = segments
-    store.active["state"] = "running"
+    end_pause(store.active, "running")
     store.active["pauseReason"] = ""
     store.active["announced"] = True
     store.active["heartbeatAt"] = iso(now)
@@ -1474,7 +1497,7 @@ def cmd_stop(store, args, now):
     if state == "running":
         at = min(parse_iso(args.at), now) if args.at else now
         close_open(store, at, "stop")
-    store.active["state"] = "ending"
+    end_pause(store.active, "ending")
     store.active["pauseReason"] = ""
     store.active["announced"] = True
 
@@ -1486,7 +1509,7 @@ def cmd_back(store, args, now):
     seg = store.active["session"]["segments"][-1]
     if seg.get("endReason") == "stop":
         seg["endReason"] = "manual"
-    store.active["state"] = "paused"
+    start_pause(store.active)
     store.active["pauseReason"] = "manual"
 
 
@@ -1607,7 +1630,7 @@ def cmd_recover(store, args, now):
         store.active["bootId"] = args.boot_id or store.active.get("bootId", "")
         return None
     close_open(store, beat, "restart")
-    store.active["state"] = "paused"
+    start_pause(store.active)
     store.active["pauseReason"] = "restart"
     store.active["announced"] = False
     store.active["bootId"] = args.boot_id or ""
