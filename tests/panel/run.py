@@ -29,6 +29,10 @@ Checks:
   view again and asks about the pause in force; a prompt whose pause ended
   elsewhere is rebuilt by the clock; IPC resume stays a one-shot command; the
   track page's announce names the pause of its view
+- the real Panel.qml on the real Service.qml: an away answer refused for an
+  overlap, stopped at the helper's deadline or refused by a full queue keeps
+  the prompt shown and the away page, says so, and announces nothing; one
+  whose pause ended elsewhere goes to Track without an announce
 """
 import json
 import os
@@ -348,6 +352,111 @@ def service_checks(p, views):
     return r, [line.split("PROBE ", 1)[1] for line in r.stdout.splitlines() if "PROBE " in line]
 
 
+# The real Panel.qml on the real Service.qml, helper calls intercepted: each
+# answer goes through the service's own handle(), a command can be given a
+# helper answer or a failure (a stopped helper, a full queue).
+BOTH_RUN = """  property var probeAnswers: ({})
+  function run(args, done) {
+    if (args[0] === "recover" || args[0] === "heartbeat") return
+    console.log("PROBE run", JSON.stringify(args))
+    var a = probeAnswers[args[0]]
+    var failure = a && a.failure ? a.failure : ""
+    var r = root.handle(failure ? "" : JSON.stringify(a ? a : { ok: true, view: view }), failure,
+      ["view", "month", "sessions"].indexOf(args[0]) >= 0)
+    if (done) done(r)
+  }
+"""
+
+BOTH_SHELL = """import QtQuick
+import Quickshell
+ShellRoot {
+  id: test
+  property var views: __VIEWS__
+  WorklogService { id: svc }
+  QtObject { id: api; function serviceFor(id) { return svc } }
+  QtObject {
+    id: fakeBar
+    property var shell: api
+    property color urgent: "red"
+    property color barForeground: "white"
+    property string fontFamily: "monospace"
+    property bool vertical: false
+    property int barSize: 30
+    property string position: "top"
+    property var activePopout: null
+    function requestPopout(p) { activePopout = p }
+    function releasePopout(p) { activePopout = null }
+    function hideTooltip(p) {}
+    function showTooltip() {}
+  }
+  FloatingWindow {
+    implicitWidth: 500; implicitHeight: 800; visible: true
+    WorklogPanel { id: panel; bar: fakeBar; manageIpc: false }
+  }
+  property var shown: null
+  function state(what) {
+    var p = svc.prompt
+    console.log("PROBE", what, "page", panel.page, "prompt", p && p.id === test.shown.id && p.pause === test.shown.pause ? "kept" : (p ? "other" : "none"),
+      "announced", svc.announced)
+  }
+  property int step: 0
+  Timer {
+    interval: 300; running: true; repeat: true
+    onTriggered: {
+      step++
+      // Count as work refused for an overlap with a saved session.
+      if (step === 1) { svc.view = test.views.paused; svc.checkReturn(); test.shown = svc.prompt; panel.open() }
+      if (step === 2) {
+        svc.probeAnswers = { unpause: test.views.overlap }
+        panel.answerAway("count"); test.state("overlap")
+      }
+      // A helper stopped at its deadline, then a full queue.
+      if (step === 3) {
+        svc.probeAnswers = { resume: { failure: "helper timed out" } }
+        panel.answerAway("resume"); test.state("stopped")
+      }
+      if (step === 4) {
+        svc.probeAnswers = { stop: { failure: "busy: too many changes waiting; try again in a moment" } }
+        panel.answerAway("end"); test.state("busy")
+      }
+      // Refused because the pause ended elsewhere: Track, nothing announced.
+      if (step === 5) {
+        svc.probeAnswers = { unpause: { ok: false, error: "The pause changed. Nothing was done.", field: "changed" },
+          view: { ok: true, view: test.views.running } }
+        panel.answerAway("count"); test.state("ended")
+        Qt.quit()
+      }
+    }
+  }
+}
+"""
+
+
+def both_checks(p, views):
+    service = (REPO / "Service.qml").read_text()
+    start = service.index("  function run(args, done) {")
+    end = service.index("  property double lastBusyToastMs", start)
+    service = service[:start] + BOTH_RUN + service[end:]
+    for old, new in (
+        ('Quickshell.execDetached(["timeout", "-k", "2", "5", "omarchy-shell", "shell", "summon", pluginId])',
+         'console.log("PROBE summon", page)'),
+        ('Quickshell.execDetached(["timeout", "-k", "2", "5", "omarchy-notification-send", "-g", "\U000f051f", Model.clip(title, 80), Model.clip(body, 300)])',
+         'console.log("PROBE notify", body)'),
+        ('["timeout", "-k", "2", "4", "omarchy-hyprland-session-locked"]', '["false"]'),
+        # The views are from another day: no re-read for a new local date.
+        ("if (root.view && day !== root.view.today.date && !root.helperBusy) root.refresh()", ""),
+    ):
+        assert old in service, old
+        service = service.replace(old, new)
+    (p / "WorklogService.qml").write_text(service)
+    (p / "shell.qml").write_text(BOTH_SHELL.replace("__VIEWS__", json.dumps(views)))
+    env = dict(os.environ, HOME=str(p), WORKLOG_DATA_DIR=str(p / "data"), QT_QPA_PLATFORM="offscreen",
+               XDG_RUNTIME_DIR=str(p / "runtime"))
+    r = subprocess.run(["timeout", "15", "qs", "-p", str(p), "--no-color"], env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return r, [line.split("PROBE ", 1)[1] for line in r.stdout.splitlines() if "PROBE " in line]
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="worklog-panel-", dir=os.environ.get("TMPDIR")) as tmp:
         p = pathlib.Path(tmp)
@@ -392,6 +501,17 @@ def main():
         helper("13:20", "start")
         views["pausedB"] = helper("13:30", "pause", "--reason", "idle")
         views["endA2"]["active"]["draft"] = {"summary": "Typed on the other monitor", "tags": []}
+        # Count as work for B refused: a session saved since lies in the absence.
+        both = {"paused": helper("13:45", "add", "--summary", "Other", "--segments",
+                                 json.dumps([{"start": "2026-11-25T13:35:00Z", "end": "2026-11-25T13:40:00Z"}]))}
+        pb = both["paused"]["active"]
+        env["WORKLOG_NOW"] = "2026-11-25T13:46:00Z"
+        out = subprocess.run([sys.executable, "-I", str(REPO / "worklog.py"), "--stdin"], env=env, capture_output=True, text=True,
+                             input=json.dumps(["unpause", "--id", pb["id"], "--pause", pb["pause"] if "pause" in pb else pb["segments"][-1]["start"]]))
+        both["overlap"] = json.loads(out.stdout)
+        assert not both["overlap"]["ok"] and both["overlap"]["field"] != "changed", both["overlap"]
+        views["running"] = helper("13:47", "resume")
+        both["running"] = views["running"]
 
         for f in REPO.glob("*.qml"):
             shutil.copy(f, p / f.name)
@@ -471,6 +591,29 @@ def main():
             print("want", want)
             raise SystemExit(1)
         print("service: %d checks passed" % len(want))
+
+        both_dir = p / "both"
+        shutil.copytree(p, both_dir, symlinks=True, ignore=shutil.ignore_patterns("service", "both", "data", "runtime", "shell.qml"))
+        (both_dir / "runtime").mkdir(mode=0o700)
+        r, probe = both_checks(both_dir, both)
+        unpause = "run " + json.dumps(["unpause", "--id", pb["id"], "--pause", pb["segments"][-1]["start"]], separators=(",", ":"))
+        want = [
+            "summon away",
+            unpause, "notify " + both["overlap"]["error"], 'run ["view"]', "overlap page away prompt kept announced false",
+            "run " + json.dumps(["resume", "--id", pb["id"], "--pause", pb["segments"][-1]["start"]], separators=(",", ":")),
+            "notify helper timed out; the change may have been saved, check before trying again",
+            'run ["view"]', "stopped page away prompt kept announced false", 'run ["view"]',
+            "run " + json.dumps(["stop", "--id", pb["id"], "--pause", pb["segments"][-1]["start"]], separators=(",", ":")),
+            'run ["view"]', "busy page away prompt kept announced false",
+            unpause, "notify The pause changed. Nothing was done.", 'run ["view"]', "ended page track prompt none announced true",
+        ]
+        errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
+        if probe != want or errors or r.returncode != 0:
+            print(r.stdout)
+            print("got ", probe)
+            print("want", want)
+            raise SystemExit(1)
+        print("panel and service: %d checks passed" % len(want))
 
 
 main()

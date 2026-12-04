@@ -308,15 +308,22 @@ Item {
   }
 
   // An answer to the away prompt carries its session id and paused segment.
-  // A refusal (another session or another pause by now) is said, the view is
-  // read again and the prompt rebuilt from it when the pause in force needs one.
+  // Any failure (another pause by now, an overlap, a helper or queue failure)
+  // is said, the view is read again, and while that pause still waits for an
+  // answer the prompt shown stays; otherwise it is rebuilt for the pause in
+  // force, or none is left.
   function promptRun(args, p, done, then) {
     run(args.concat(["--id", String(p.id || ""), "--pause", String(p.pause || "")]), function(r) {
-      if (r && r.ok && then) then(r)
-      if (!r || r.ok || r.field !== "changed") { if (done) done(r); return }
-      root.notify("Worklog", r.error)
+      if (r && r.ok) {
+        if (then) then(r)
+        if (done) done(r)
+        return
+      }
+      // A full queue is already said by run().
+      var said = String(r.error).indexOf("no-op") === 0 || String(r.error).indexOf("busy") === 0
+      if (!said) root.notify("Worklog", r.error)
       root.run(["view"], function() {
-        root.prompt = null
+        root.prompt = root.autoPaused && root.promptCurrent(p) ? p : null
         root.checkReturn()
         if (done) done(r)
       })

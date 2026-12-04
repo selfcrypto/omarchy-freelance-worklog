@@ -148,7 +148,8 @@ Panel {
 
   // ------------------------------------------------------------ navigation
 
-  function go(target) {
+  // quiet: Track without the announce (an away answer that failed).
+  function go(target, quiet) {
     if (!ready) return
     if (target === "review" && sessionState !== "ending") target = "track"
     if (target === "away" && !svc.prompt) target = "track"
@@ -179,7 +180,7 @@ Panel {
       selectedCompanyId = svc.currentCompany
       companyCursor = Math.max(0, companyIndex(svc.currentCompany))
     }
-    if (target === "track" && !svc.prompt) svc.announce()
+    if (target === "track" && !svc.prompt && !quiet) svc.announce()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
@@ -637,10 +638,11 @@ Panel {
     else svc.addSession(segments, summary, tags, done, company, editor.billIn)
   }
 
-  // The away prompt's answers carry the prompt shown. A stale one is refused
-  // and the service asks again from a fresh view; with nothing left to ask the
-  // page goes to Track. Stay paused goes there once the helper agreed, so the
-  // track page's announce never lands on a pause nobody was asked about.
+  // The away prompt's answers carry the prompt shown. After a failure the
+  // service keeps that prompt or asks again from a fresh view; with nothing
+  // left to ask the page goes to Track without announcing anything. Stay
+  // paused goes there once the helper agreed, so the track page's announce
+  // never lands on a pause nobody was asked about.
   property bool awayAnswering: false
   function answerAway(action) {
     var p = svc.prompt
@@ -649,7 +651,8 @@ Panel {
     var done = function(r) {
       root.awayAnswering = false
       if (root.page !== "away") return
-      if ((r && r.ok && action === "keep") || (!r || !r.ok) && !root.svc.prompt) root.go("track")
+      if (r && r.ok && action === "keep") root.go("track")
+      else if ((!r || !r.ok) && !root.svc.prompt) root.go("track", true)
     }
     if (action === "resume") svc.resume(p, done)
     else if (action === "count") svc.unpause(p, done)
@@ -847,12 +850,12 @@ Panel {
       if (!root.opened) return
       if (root.page === "review" && root.sessionState !== "ending") root.go("track")
       if (root.page === "editor" && root.editorMode === "live") root.go("track")
-      if (root.page === "away" && !root.svc.prompt) root.go("track")
+      if (root.page === "away" && !root.svc.prompt) root.go("track", true)
     }
-    // The prompt dropped by the service (its pause ended elsewhere) while
-    // nothing was being answered here.
+    // The prompt dropped by the service (its pause ended or another replaced it)
+    // while nothing was being answered here: Track, and no announce.
     function onPromptChanged() {
-      if (root.opened && root.page === "away" && !root.svc.prompt && !root.awayAnswering) root.go("track")
+      if (root.opened && root.page === "away" && !root.svc.prompt && !root.awayAnswering) root.go("track", true)
     }
   }
 
