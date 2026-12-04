@@ -2,6 +2,14 @@
 
 Newest first. Dates are release dates.
 
+## 0.3.14 · 2026-12-04
+
+- A confirmation acts only on what it showed. Discard (track page and review), deleting a session, the review's autosave and Back, and the four answers of the away prompt carry the identity of the session, record or pause they were opened on; the helper checks it under its write lock and refuses when it changed elsewhere, with nothing written
+- Text typed in the review is sent before leaving it, Esc included
+- A refused away answer keeps its prompt, so an automatic pause is always asked about
+- With two panels, the older one takes the newer stored draft on reopen
+- Month keys must be `YYYY-MM` in ASCII digits; another form was accepted and made the ledger unreadable
+
 ## 0.3.13 · 2026-11-25
 
 - A session can be billed in another cycle: "Bill in a different cycle" in the session form shows the cycle before, its own and the next. Its hours count in that cycle's package or extra hours; days, weeks and charts keep the true dates. The month page marks these sessions and lists the carried ones first; reports keep the true date and say how many hours are carried
