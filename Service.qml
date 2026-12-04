@@ -316,11 +316,18 @@ Item {
     return "ok"
   }
 
-  function back() { if (sessionState === "ending") run(["back"]) }
+  // id: the session the review loaded; the helper refuses when another one is
+  // ending by then. Without it the command acts on the current session.
+  function back(id, done) {
+    if (sessionState === "ending") run(["back"].concat(id ? ["--id", String(id)] : []), done)
+  }
 
-  function saveDraft(summary, tags) {
+  // id: the session whose form typed the draft; a session that replaced it
+  // before this panel saw the change is refused.
+  function saveDraft(summary, tags, id, done) {
     if (sessionState === "idle") return
-    run(["draft", "--summary", String(summary || "").slice(0, 2000), "--tags", String(tags || "")])
+    run(["draft"].concat(id ? ["--id", String(id)] : [])
+      .concat(["--summary", String(summary || "").slice(0, 2000), "--tags", String(tags || "")]), done)
   }
 
   // null summary or tags: the helper uses the saved draft (IPC confirm).

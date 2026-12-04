@@ -48,6 +48,9 @@ Panel {
   // The session the review page loaded: its Discard asks about this one,
   // not whichever session the view holds by the time the button is pressed.
   property string reviewId: ""
+  // The review's draft as this panel last loaded or saved it: another panel
+  // that wrote since is newer, and a kept review takes its text on reopen.
+  property string reviewDraft: ""
   property string formBase: ""
   property string confirmAction: ""
   // The live session a discard dialog asked about: the helper refuses the
@@ -149,11 +152,14 @@ Panel {
     if (!ready) return
     if (target === "review" && sessionState !== "ending") target = "track"
     if (target === "away" && !svc.prompt) target = "track"
+    // A review left (or loaded again) drops its pending autosave.
+    if (page === "review") editor.cancelDraft()
     page = target
     if (target === "review") {
       editorMode = "review"
       reviewBase = view.active.reviewBase || ""
       reviewId = view.active.id || ""
+      reviewDraft = JSON.stringify(view.active.draft)
       editor.load(Model.rowsFromSegments(view.active.segments), view.active.draft.summary, view.active.draft.tags, view.active.company || svc.currentCompany)
       Qt.callLater(editor.focusSummary)
       return
@@ -608,6 +614,8 @@ Panel {
       if (root.editorMode === "review" || running) root.go("track")
       else root.go(root.returnPage)
     }
+    // The confirm carries the summary: a pending autosave would land after it.
+    if (editorMode === "review") editor.cancelDraft()
     if (editorMode === "review") svc.confirm(summary, tags, segments, done, company, editor.billIn, reviewBase)
     else if (editorMode === "edit") svc.updateSession(editingId, segments, summary, tags, done, company, editor.billIn, editingBase)
     else if (editorMode === "live") svc.editActive(liveBase, segments, summary, tags, view.active && company !== view.active.company ? company : "", done)
@@ -619,8 +627,29 @@ Panel {
   }
 
   function cancelEditor() {
-    if (editorMode === "review") { svc.back(); go("track") }
+    if (editorMode === "review") {
+      editor.flushDraft()
+      if (reviewId !== "") svc.back(reviewId, function(r) {
+        if (r && !r.ok && r.field === "changed") root.svc.notify("Worklog", r.error)
+      })
+      go("track")
+    }
     else go(returnPage)
+  }
+
+  // The review's autosave, bound to the session the review loaded. A refusal
+  // means another session replaced it: say so and leave the review.
+  function saveReviewDraft(summary, tags) {
+    var id = reviewId
+    if (id === "") return
+    svc.saveDraft(summary, tags, id, function(r) {
+      if (r && r.ok && r.view && r.view.active && r.view.active.id === id) {
+        if (root.reviewId === id) root.reviewDraft = JSON.stringify(r.view.active.draft)
+      } else if (r && !r.ok && r.field === "changed") {
+        root.svc.notify("Worklog", r.error)
+        if (root.page === "review" && root.reviewId === id) root.go("track")
+      }
+    })
   }
 
   function askDestroy() {
@@ -737,11 +766,21 @@ Panel {
   }
 
   onOpenedChanged: {
-    if (!opened) { dialog.opened = false; return }
+    if (!opened) {
+      dialog.opened = false
+      if (page === "review") editor.flushDraft()
+      return
+    }
     if (!ready) return
     var wanted = svc.requestedPage
     svc.requestedPage = ""
     if (wanted === "" && !svc.prompt && formKept()) {
+      // Only one panel is open at a time: a draft that changed since this
+      // review last loaded or saved it was typed on the other monitor, later.
+      if (page === "review" && JSON.stringify(view.active.draft) !== reviewDraft) {
+        editor.loadDraft(view.active.draft.summary, view.active.draft.tags)
+        reviewDraft = JSON.stringify(view.active.draft)
+      }
       refocusTimer.target = lastFocus
       refocusTimer.restart()
       return
@@ -3157,7 +3196,7 @@ Panel {
             onSubmitted: function(segments, summary, tags, running) { root.submitEditor(segments, summary, tags, running && root.sessionState === "idle") }
             onCancelled: root.cancelEditor()
             onDestroyRequested: root.askDestroy()
-            onDraftEdited: function(summary, tags) { if (root.page === "review") root.svc.saveDraft(summary, tags) }
+            onDraftEdited: function(summary, tags) { if (root.page === "review") root.saveReviewDraft(summary, tags) }
             onEscapePressed: keyCatcher.forceActiveFocus()
           }
 

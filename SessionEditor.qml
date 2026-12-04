@@ -95,9 +95,25 @@ Item {
     if (rows.length) dateKey = rows[0].date
     summaryEdit.text = summary || ""
     tagsField.text = (tags || []).join(", ")
+    draftTimer.stop()
     error = ""
     errorField = ""
     revision++
+  }
+
+  // The review's pending autosave: dropped when the review is left, sent at
+  // once when the panel closes or the review goes back to work.
+  function cancelDraft() { draftTimer.stop() }
+  function flushDraft() {
+    if (!draftTimer.running) return
+    draftTimer.stop()
+    if (mode === "review") draftEdited(summaryEdit.text, tagsField.text)
+  }
+  // A draft written by another panel since this review loaded.
+  function loadDraft(summary, tags) {
+    draftTimer.stop()
+    summaryEdit.text = summary || ""
+    tagsField.text = (tags || []).join(", ")
   }
 
   // A new entry: today one segment ending now, an hour long; another day

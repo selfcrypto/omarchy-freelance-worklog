@@ -146,6 +146,31 @@ class Helper(unittest.TestCase):
         self.run_cmd("discard", "--id", sid, now="2026-10-27T08:40:00Z")
         self.assertFalse(self.has_active())
 
+    def test_review_autosave_and_back_spare_a_replacement(self):
+        # A's review is open; elsewhere A is confirmed and B ends before the
+        # panel sees it. A's autosave and Back carry A's id and are refused.
+        self.run_cmd("start", now="2026-10-27T08:00:00Z")
+        a = self.run_cmd("stop", now="2026-10-27T09:00:00Z")["view"]["active"]["id"]
+        self.run_cmd("confirm", "--summary", "A", now="2026-10-27T09:01:00Z")
+        self.run_cmd("start", now="2026-10-27T09:10:00Z")
+        self.run_cmd("stop", now="2026-10-27T09:20:00Z")
+        self.run_cmd("draft", "--summary", "B's own", "--tags", "b", now="2026-10-27T09:21:00Z")
+        before = self.files()
+        r = self.run_cmd("draft", "--id", a, "--summary", "A typed late", "--tags", "a", now="2026-10-27T09:22:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("changed", "The session changed. The summary was not saved."))
+        r = self.run_cmd("back", "--id", a, now="2026-10-27T09:23:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("changed", "The session changed. Nothing was reopened."))
+        self.assertEqual(self.files(), before)
+        # B's own review saves and goes back to work with its id.
+        b = self.active()["session"]["id"]
+        self.run_cmd("draft", "--id", b, "--summary", "B typed", now="2026-10-27T09:24:00Z")
+        self.run_cmd("back", "--id", b, now="2026-10-27T09:25:00Z")
+        self.assertEqual((self.active()["state"], self.active()["draft"]["summary"]), ("paused", "B typed"))
+        # No session at all: refused too, nothing created.
+        self.run_cmd("discard", now="2026-10-27T09:26:00Z")
+        self.run_cmd("draft", "--id", b, "--summary", "late", now="2026-10-27T09:27:00Z", ok=False)
+        self.assertFalse(self.has_active())
+
     def test_draft_survives(self):
         self.run_cmd("start", now="2026-10-27T08:00:00Z")
         self.run_cmd("draft", "--summary", "half written", "--tags", "a,b")

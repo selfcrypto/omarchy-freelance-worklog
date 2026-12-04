@@ -1351,6 +1351,13 @@ def check_base(args, base, what, field):
         raise Refusal("The %s changed elsewhere. Open it again." % what, field)
 
 
+def check_active_id(store, args, error):
+    """--id: the session a dialog or form asked about. Another session active by
+    now (ended and replaced elsewhere) is refused under the lock, nothing written."""
+    if args.id is not None and (store.active or {}).get("session", {}).get("id") != args.id:
+        raise Refusal(error, "changed")
+
+
 def need_state(store, *states):
     state = store.active["state"] if store.active else "idle"
     if state not in states:
@@ -1453,6 +1460,8 @@ def cmd_stop(store, args, now):
 
 
 def cmd_back(store, args, now):
+    """--id: the session the review loaded; another one ending by now is refused."""
+    check_active_id(store, args, "The session changed. Nothing was reopened.")
     need_state(store, "ending")
     seg = store.active["session"]["segments"][-1]
     if seg.get("endReason") == "stop":
@@ -1470,6 +1479,9 @@ def set_draft(active, summary, tags):
 
 
 def cmd_draft(store, args, now):
+    """--id: the session the review loaded. Its autosave never lands on a
+    session that replaced it before the panel saw the change."""
+    check_active_id(store, args, "The session changed. The summary was not saved.")
     need_state(store, "running", "paused", "ending")
     set_draft(store.active, args.summary, args.tags)
 
@@ -1547,8 +1559,7 @@ def cmd_confirm(store, args, now):
 def cmd_discard(store, args, now):
     """--id: the session a confirmation asked about. Another session active by
     now (ended and replaced elsewhere while the dialog was open) is refused."""
-    if args.id is not None and (store.active or {}).get("session", {}).get("id") != args.id:
-        raise Refusal("The session changed. Nothing was discarded.", "changed")
+    check_active_id(store, args, "The session changed. Nothing was discarded.")
     need_state(store, "running", "paused", "ending")
     store.active = None
 

@@ -14,6 +14,10 @@ Checks:
   between) leaves for Track, and its Discard sends the reviewed session's id
 - the delete dialogs of the edit form, a history row and a month row send the
   base of the row they opened on, and the helper's refusal reaches a toast
+- the review's autosave and Back send the reviewed session's id, and a refusal
+  reaches a toast and leaves the review; a pending autosave is dropped when a
+  replacement makes the review leave, and sent at once when the panel closes
+- a kept review takes the draft another panel wrote since, on reopen
 """
 import json
 import os
@@ -78,7 +82,16 @@ ShellRoot {
     property real todaySec: 0
     property string pauseReason: ""
     function announce() {}
-    function saveDraft() {}
+    property string draftAnswer: "changed"
+    function saveDraft(summary, tags, id, done) {
+      console.log("PROBE draft id", id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none"))
+      if (done) done(draftAnswer === "ok" ? { ok: true, view: test.views.endA }
+        : { ok: false, error: "The session changed. The summary was not saved.", field: "changed" })
+    }
+    function back(id, done) {
+      console.log("PROBE back id", id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none"))
+      if (done) done({ ok: false, error: "The session changed. Nothing was reopened.", field: "changed" })
+    }
     function serviceFor(id) { return svc }
     function confirm(summary, tags, segments, done, company, billIn, base) {
       console.log("PROBE confirm rows", segments.length, "base", base === test.views.ended.active.reviewBase ? "current" : "other")
@@ -170,8 +183,28 @@ ShellRoot {
         panel.monthCursor = panel.monthRows.findIndex(function(r) { return r.kind === "session" })
         panel.askDeleteMonthRow(); panel.runConfirmed()
       }
-      if (step === 20) { console.log("PROBE after", panel.page); Qt.quit()
+      // The review's autosave and Back carry the reviewed session's id; the
+      // fake helper refuses both as if another session replaced it.
+      if (step === 20) {
+        console.log("PROBE after", panel.page)
+        svc.view = test.views.endA; panel.go("review"); panel.probeEditor.addTag("late")
+        console.log("PROBE after", panel.page)
       }
+      if (step === 21) { panel.go("review"); panel.cancelEditor(); console.log("PROBE after", panel.page) }
+      // Typed, then replaced before the 1 s autosave: nothing is sent.
+      if (step === 22) {
+        panel.go("review"); panel.probeEditor.probeTags.textEdited(); svc.view = test.views.endB
+        console.log("PROBE replaced", panel.page)
+      }
+      if (step === 26) {
+        console.log("PROBE quiet")
+        // Typed, then the panel closes: the draft goes at once, with the id.
+        svc.draftAnswer = "ok"; svc.view = test.views.endA; panel.go("review")
+        panel.probeEditor.probeTags.textEdited(); panel.close()
+      }
+      // The other monitor's panel wrote a newer draft of the same session.
+      if (step === 27) { svc.view = test.views.endA2; panel.open() }
+      if (step === 28) { console.log("PROBE kept", panel.page, "summary", panel.probeEditor.summaryText); Qt.quit() }
     }
   }
 }
@@ -213,6 +246,8 @@ def main():
         helper("12:41", "confirm", "--summary", "A")
         helper("12:50", "start")
         views["endB"] = helper("13:00", "stop")
+        views["endA2"] = json.loads(json.dumps(views["endA"]))
+        views["endA2"]["active"]["draft"] = {"summary": "Typed on the other monitor", "tags": []}
 
         for f in REPO.glob("*.qml"):
             shutil.copy(f, p / f.name)
@@ -232,7 +267,7 @@ def main():
         (p / "SessionEditor.qml").write_text(editor[:i] + "  property alias probeTags: tagsField\n" + editor[i:])
         (p / "shell.qml").write_text(SHELL_QML.replace("__VIEWS__", json.dumps(views)))
 
-        r = subprocess.run(["timeout", "15", "qs", "-p", str(p), "--no-color"], env=env,
+        r = subprocess.run(["timeout", "25", "qs", "-p", str(p), "--no-color"], env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         probe = [line.split("PROBE ", 1)[1] for line in r.stdout.splitlines() if "PROBE " in line]
         want = [
@@ -252,6 +287,12 @@ def main():
         ]
         for page in ("history", "history", "month"):
             want += ["delete saved base loaded", "notify The session changed elsewhere. Open it again.", "after " + page]
+        want += [
+            "draft id reviewed", "notify The session changed. The summary was not saved.", "after track",
+            "back id reviewed", "notify The session changed. Nothing was reopened.", "after track",
+            "replaced track", "quiet", "draft id reviewed",
+            "kept review summary Typed on the other monitor",
+        ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:
             print(r.stdout)
