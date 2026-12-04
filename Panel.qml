@@ -680,14 +680,24 @@ Panel {
     else go(returnPage)
   }
 
+  // The stored draft is the text this panel sent, as the helper keeps it.
+  function draftIs(stored, summary, tags) {
+    if (!stored || stored.summary !== String(summary || "").slice(0, 2000)) return false
+    var sent = String(tags || "").split(",").map(function(t) { return t.trim() }).filter(function(t) { return t !== "" })
+    return JSON.stringify(stored.tags) === JSON.stringify(sent)
+  }
+
   // The review's autosave, bound to the session the review loaded. A refusal
-  // means another session replaced it: say so and leave the review.
+  // means another session replaced it: say so and leave the review. The
+  // saved-draft marker moves only when the stored draft is the text sent: a
+  // queued draft merged with the other panel's later one answers with that
+  // one, which this panel then takes as newer on reopen.
   function saveReviewDraft(summary, tags) {
     var id = reviewId
     if (id === "") return
     svc.saveDraft(summary, tags, id, function(r) {
       if (r && r.ok && r.view && r.view.active && r.view.active.id === id) {
-        if (root.reviewId === id) root.reviewDraft = JSON.stringify(r.view.active.draft)
+        if (root.reviewId === id && root.draftIs(r.view.active.draft, summary, tags)) root.reviewDraft = JSON.stringify(r.view.active.draft)
       } else if (r && !r.ok && r.field === "changed") {
         root.svc.notify("Worklog", r.error)
         if (root.page === "review" && root.reviewId === id) root.go("track")

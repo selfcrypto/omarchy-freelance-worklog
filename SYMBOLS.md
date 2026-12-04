@@ -213,7 +213,7 @@ Pure helpers shared by Service.qml, Panel.qml and the editor: formatting,
 - function clip L849
 - function firstLine L854
 
-## Panel.qml (3364 lines)
+## Panel.qml (3374 lines)
 Worklog: a bar pill (the running clock) with a panel of seven pages.
 - property svc L29
 - property ready L30
@@ -319,29 +319,30 @@ Worklog: a bar pill (the running clock) with a panel of seven pages.
 - function answerAway L647
 - function pressEscape L665: terms form goes to its list, any other page (the review too) to Track.
 - function cancelEditor L672
-- function saveReviewDraft L685: means another session replaced it: say so and leave the review.
-- function askDestroy L698
-- function askDiscard L716: track page or the d key. Nothing is written; the dialog defaults to Cancel.
-- function askDeleteRow L726
-- function runConfirmed L739
-- function openHistoryMonth L764: The month page for the cycle holding the shown week's Monday.
-- function cycleCompany L771: Next active company on the track page (the live session moves with it).
-- function primaryAction L776
-- function formKept L791: company changed elsewhere is caught by the save itself.
-- property focusNow L800: The field the keyboard was in, given back when a kept form reopens.
-- property lastFocus L801
-- component KeyCap L863: A key as printed on the keyboard, for the keys the panel answers to.
-- component Card L884: A card: the shared fill and padding.
-- component CardHeader L902: Card header: a title on the left, a figure (or the chart readout) right.
-- component ChoiceChip L964: A pill-shaped choice: filled when on (the WireGuard verdict chip look).
-- component CompanyChips L1008: A row of company chips; `companies` items carry id, name and archived.
-- component MoneyBlock L1031: `live` from Model.cycleLive, `fig` the helper's cycle figures.
-- component Meter L1322: says the bar should be by now.
-- component ActionRow L1352: A two-line action row with its key, as in the other panels.
-- component SessionRow L1426: A session in a list: day, times, duration; summary and tags under it.
-- component Hints L1499
-- property pillLabel L1528
-- property liveCompanyName L1537
+- function draftIs L684: The stored draft is the text this panel sent, as the helper keeps it.
+- function saveReviewDraft L695: one, which this panel then takes as newer on reopen.
+- function askDestroy L708
+- function askDiscard L726: track page or the d key. Nothing is written; the dialog defaults to Cancel.
+- function askDeleteRow L736
+- function runConfirmed L749
+- function openHistoryMonth L774: The month page for the cycle holding the shown week's Monday.
+- function cycleCompany L781: Next active company on the track page (the live session moves with it).
+- function primaryAction L786
+- function formKept L801: company changed elsewhere is caught by the save itself.
+- property focusNow L810: The field the keyboard was in, given back when a kept form reopens.
+- property lastFocus L811
+- component KeyCap L873: A key as printed on the keyboard, for the keys the panel answers to.
+- component Card L894: A card: the shared fill and padding.
+- component CardHeader L912: Card header: a title on the left, a figure (or the chart readout) right.
+- component ChoiceChip L974: A pill-shaped choice: filled when on (the WireGuard verdict chip look).
+- component CompanyChips L1018: A row of company chips; `companies` items carry id, name and archived.
+- component MoneyBlock L1041: `live` from Model.cycleLive, `fig` the helper's cycle figures.
+- component Meter L1332: says the bar should be by now.
+- component ActionRow L1362: A two-line action row with its key, as in the other panels.
+- component SessionRow L1436: A session in a list: day, times, duration; summary and tags under it.
+- component Hints L1509
+- property pillLabel L1538
+- property liveCompanyName L1547
 
 ## Service.qml (697 lines)
 Worklog service: the one owner of the session state. The shell loads it
@@ -546,19 +547,19 @@ Model.js: TZ=Europe/Madrid node --test tests
 - function pkg L9
 - function view L16
 
-## tests/panel/run.py (619 lines)
+## tests/panel/run.py (658 lines)
 Panel forms across a close: the real Panel.qml under qs, offscreen, with a
-- const REPO L45
-- const SHELL L46
-- const KEYBOARD_PANEL L50
-- const SHELL_QML L74
-- const SERVICE_RUN L282
-- const SERVICE_SHELL L292
-- def service_checks(p, views) L329
-- const BOTH_RUN L358
-- const BOTH_SHELL L370
-- def both_checks(p, views) L435
-- def main() L460
+- const REPO L47
+- const SHELL L48
+- const KEYBOARD_PANEL L52
+- const SHELL_QML L76
+- const SERVICE_RUN L284
+- const SERVICE_SHELL L294
+- def service_checks(p, views) L331
+- const BOTH_RUN L360
+- const BOTH_SHELL L386
+- def both_checks(p, views) L468
+- def main() L495
 
 ## tests/paste/copy.qml (14 lines)
 KeyField's copy and cut (bin/wl-copy records them; WLCOPY_FAIL makes it

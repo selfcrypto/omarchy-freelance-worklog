@@ -32,7 +32,9 @@ Checks:
 - the real Panel.qml on the real Service.qml: an away answer refused for an
   overlap, stopped at the helper's deadline or refused by a full queue keeps
   the prompt shown and the away page, says so, and announces nothing; one
-  whose pause ended elsewhere goes to Track without an announce
+  whose pause ended elsewhere goes to Track without an announce; two panels
+  whose queued drafts merged: the one whose text was not written takes the
+  stored draft when it reopens
 """
 import json
 import os
@@ -356,9 +358,23 @@ def service_checks(p, views):
 # answer goes through the service's own handle(), a command can be given a
 # helper answer or a failure (a stopped helper, a full queue).
 BOTH_RUN = """  property var probeAnswers: ({})
+  // Drafts held in the queue, then answered as HelperRunner answers merged
+  // drafts: the last one is written and every caller gets its result.
+  property bool probeHold: false
+  property var probeHeld: []
+  function probeRelease() {
+    var held = probeHeld, last = held[held.length - 1].args
+    probeHeld = []
+    var v = JSON.parse(JSON.stringify(view))
+    v.active.draft = { summary: last[last.indexOf("--summary") + 1],
+      tags: String(last[last.indexOf("--tags") + 1]).split(",").map(function(t) { return t.trim() }).filter(function(t) { return t }) }
+    var r = root.handle(JSON.stringify({ ok: true, view: v }), "", false)
+    for (var i = 0; i < held.length; i++) if (held[i].done) held[i].done(r)
+  }
   function run(args, done) {
     if (args[0] === "recover" || args[0] === "heartbeat") return
     console.log("PROBE run", JSON.stringify(args))
+    if (args[0] === "draft" && probeHold) { probeHeld.push({ args: args, done: done }); return }
     var a = probeAnswers[args[0]]
     var failure = a && a.failure ? a.failure : ""
     var r = root.handle(failure ? "" : JSON.stringify(a ? a : { ok: true, view: view }), failure,
@@ -393,6 +409,10 @@ ShellRoot {
     implicitWidth: 500; implicitHeight: 800; visible: true
     WorklogPanel { id: panel; bar: fakeBar; manageIpc: false }
   }
+  FloatingWindow {
+    implicitWidth: 500; implicitHeight: 800; visible: true
+    WorklogPanel { id: panelB; bar: fakeBar; manageIpc: false }
+  }
   property var shown: null
   function state(what) {
     var p = svc.prompt
@@ -424,8 +444,21 @@ ShellRoot {
         svc.probeAnswers = { unpause: { ok: false, error: "The pause changed. Nothing was done.", field: "changed" },
           view: { ok: true, view: test.views.running } }
         panel.answerAway("count"); test.state("ended")
-        Qt.quit()
       }
+      // Two monitors: A's review closes with older text, B's with newer, both
+      // drafts wait in the queue and merge; A reopens after it drained.
+      if (step === 6) {
+        svc.probeAnswers = {}; svc.view = test.views.endA; svc.probeHold = true
+        panel.go("review"); panel.probeEditor.probeSummary.text = "A older"; panel.probeEditor.probeSummary.textEdited(); panel.close()
+        panelB.open(); panelB.probeEditor.probeSummary.text = "B newer"; panelB.probeEditor.probeSummary.textEdited(); panelB.close()
+      }
+      if (step === 7) { svc.probeHold = false; svc.probeRelease() }
+      if (step === 8) { panel.open(); console.log("PROBE reopened A", panel.page, "summary", panel.probeEditor.summaryText) }
+      if (step === 9) {
+        // A's own draft, not merged: the marker moves and a reopen keeps the text.
+        panel.probeEditor.probeSummary.text = "A after"; panel.probeEditor.probeSummary.textEdited(); panel.close()
+      }
+      if (step === 10) { panel.open(); console.log("PROBE reopened A", panel.page, "summary", panel.probeEditor.summaryText); Qt.quit() }
     }
   }
 }
@@ -443,8 +476,10 @@ def both_checks(p, views):
         ('Quickshell.execDetached(["timeout", "-k", "2", "5", "omarchy-notification-send", "-g", "\U000f051f", Model.clip(title, 80), Model.clip(body, 300)])',
          'console.log("PROBE notify", body)'),
         ('["timeout", "-k", "2", "4", "omarchy-hyprland-session-locked"]', '["false"]'),
-        # The views are from another day: no re-read for a new local date.
+        # The views are from another day: no re-read for a new local date and
+        # no toast for a review waiting since yesterday.
         ("if (root.view && day !== root.view.today.date && !root.helperBusy) root.refresh()", ""),
+        ('notify("Worklog", "A session is waiting for review")', ""),
     ):
         assert old in service, old
         service = service.replace(old, new)
@@ -452,7 +487,7 @@ def both_checks(p, views):
     (p / "shell.qml").write_text(BOTH_SHELL.replace("__VIEWS__", json.dumps(views)))
     env = dict(os.environ, HOME=str(p), WORKLOG_DATA_DIR=str(p / "data"), QT_QPA_PLATFORM="offscreen",
                XDG_RUNTIME_DIR=str(p / "runtime"))
-    r = subprocess.run(["timeout", "15", "qs", "-p", str(p), "--no-color"], env=env,
+    r = subprocess.run(["timeout", "20", "qs", "-p", str(p), "--no-color"], env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     return r, [line.split("PROBE ", 1)[1] for line in r.stdout.splitlines() if "PROBE " in line]
 
@@ -512,6 +547,7 @@ def main():
         assert not both["overlap"]["ok"] and both["overlap"]["field"] != "changed", both["overlap"]
         views["running"] = helper("13:47", "resume")
         both["running"] = views["running"]
+        both["endA"] = views["endA"]
 
         for f in REPO.glob("*.qml"):
             shutil.copy(f, p / f.name)
@@ -607,6 +643,9 @@ def main():
             'run ["view"]', "busy page away prompt kept announced false",
             unpause, "notify The pause changed. Nothing was done.", 'run ["view"]', "ended page track prompt none announced true",
         ]
+        draft = lambda text: "run " + json.dumps(["draft", "--id", both["endA"]["active"]["id"], "--summary", text, "--tags", ""], separators=(",", ":"))
+        want += [draft("A older"), draft("B newer"), "reopened A review summary B newer",
+                 draft("A after"), "reopened A review summary A after"]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:
             print(r.stdout)
