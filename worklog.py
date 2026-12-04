@@ -185,7 +185,7 @@ def parse_month_key(key):
     """Only the stored form YYYY-MM: keys are compared as text (waived,
     overageRates, billIn), and the load check refuses any other form."""
     try:
-        if not re.fullmatch(r"\d{4}-\d{2}", key):
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", key):
             raise ValueError
         y, m = int(key[:4]), int(key[5:])
         date(y, m, 1)
@@ -385,13 +385,13 @@ def company_problem(c):
     if not isinstance(c.get("archived", False), bool):
         return "archived is not true or false"
     waived = c.get("waived", [])
-    if not isinstance(waived, list) or not all(isinstance(k, str) and re.fullmatch(r"\d{4}-\d{2}", k) for k in waived):
+    if not isinstance(waived, list) or not all(isinstance(k, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}", k) for k in waived):
         return "waived is not a list of months"
     rates = c.get("overageRates", {})
     if not isinstance(rates, dict) or len(rates) > MAX_CYCLE_RATES:
         return "overageRates is not a short map of months"
     for k, v in rates.items():
-        if not re.fullmatch(r"\d{4}-\d{2}", k):
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", k):
             return "overageRates is not a short map of months"
         try:
             if number(v, "overageRate", *TERM_RANGES["overageRate"]) != v:
@@ -444,7 +444,7 @@ def session_problem(s, allow_open=False):
     if not isinstance(s.get("summary", ""), str) or not isinstance(s.get("tags", []), list):
         return "summary or tags of the wrong type"
     bill = s.get("billIn")
-    if bill is not None and not (isinstance(bill, str) and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", bill)):
+    if bill is not None and not (isinstance(bill, str) and re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", bill)):
         return "billIn is not a month"
     return ""
 
@@ -721,7 +721,7 @@ class Store:
             return
         self._copy(self.log_path, target)
         # Only the daily copies rotate; worklog-v1-*.json stays.
-        kept = sorted(n for n in os.listdir(bdir) if re.fullmatch(r"worklog-\d{4}-\d{2}-\d{2}\.json", n))
+        kept = sorted(n for n in os.listdir(bdir) if re.fullmatch(r"worklog-[0-9]{4}-[0-9]{2}-[0-9]{2}\.json", n))
         for name in kept[:-BACKUPS_KEPT]:
             os.unlink(os.path.join(bdir, name))
 
@@ -1027,7 +1027,7 @@ def clean_bill_in(value, company, segments):
     if not value:
         return ""
     value = str(value)
-    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", value):
         raise Refusal("not a month: " + value[:20], "billIn")
     first, last = cycle_bounds(company["cycleDay"], value)
     if parse_iso(segments[0]["start"]) >= day_start(first) and parse_iso(segments[-1]["end"]) <= day_start(last + timedelta(days=1)):

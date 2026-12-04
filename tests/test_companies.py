@@ -14,6 +14,9 @@ from datetime import date
 
 HELPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "worklog.py")
 NOW = "2026-10-27T15:00:00Z"  # Tuesday 16:00 in Madrid
+# 2026-11 in fullwidth and Arabic-Indic digits: Python's \\d and int() take both.
+FULLWIDTH_MONTH = "\uff12\uff10\uff12\uff16-\uff11\uff11"
+ARABIC_INDIC_MONTH = "\u0662\u0660\u0662\u0666-\u0661\u0661"
 
 
 def load_module():
@@ -793,7 +796,8 @@ class Companies(unittest.TestCase):
             self.run_cmd("view", now=now)
             return r
 
-        for bad in ("2026-1", "02026-10", "2026-010", " 2026-10", "2026-10 ", "+2026-10", "2026-W44", "2026-10-01"):
+        for bad in ("2026-1", "02026-10", "2026-010", " 2026-10", "2026-10 ", "+2026-10", "2026-W44", "2026-10-01",
+                    FULLWIDTH_MONTH, ARABIC_INDIC_MONTH):
             for action in (["waive"], ["bill"], ["rate", "--rate", "50"], ["rate"]):
                 r = write("overage", "--action", *action, "--id", "c_0001", "--month", bad, ok=False)
                 self.assertEqual(r["field"], "month", (bad, action))
@@ -826,11 +830,37 @@ class Companies(unittest.TestCase):
         write("add", "--segments", json.dumps([seg("2026-10-20T07:00:00Z", "2026-10-20T08:00:00Z")]), "--summary", "x", "--bill-in", "2026-11")
         sid = [s["id"] for s in self.log()["sessions"] if s.get("billIn")][0]
         write("update", "--id", sid, "--summary", "y", "--bill-in", "2026-1", ok=False)
+        for bad in (FULLWIDTH_MONTH, ARABIC_INDIC_MONTH):
+            self.assertEqual(write("update", "--id", sid, "--summary", "y", "--bill-in", bad, ok=False)["field"], "billIn", bad)
         write("update", "--id", sid, "--summary", "y")
         write("delete", "--id", sid)
         write("start", now="2026-10-27T11:00:00Z")
         write("discard", now="2026-10-27T11:05:00Z")
         write("company", "--action", "archive", "--id", cid)
+
+    def test_stored_month_keys_are_ascii(self):
+        # Python's \d takes any Unicode digit: a fullwidth key on file is refused
+        # on load like any other malformed key, never billed against nothing.
+        cid = self.company("Acme")
+        self.run_cmd("overage", "--action", "waive", "--id", cid, "--month", "2026-10")
+        self.run_cmd("add", "--segments", json.dumps([seg("2026-10-20T07:00:00Z", "2026-10-20T08:00:00Z")]), "--summary", "x",
+                     "--company", cid, "--bill-in", "2026-11")
+        path = os.path.join(self.dir, "worklog.json")
+        with open(path, encoding="utf-8") as f:
+            good = json.load(f)
+        for bad in (FULLWIDTH_MONTH, ARABIC_INDIC_MONTH):
+            for where in ("waived", "overageRates", "billIn"):
+                log = json.loads(json.dumps(good))
+                c = [c for c in log["companies"] if c["id"] == cid][0]
+                if where == "waived":
+                    c["waived"] = [bad]
+                elif where == "overageRates":
+                    c["overageRates"] = {bad: 45}
+                else:
+                    [s for s in log["sessions"] if s.get("billIn")][0]["billIn"] = bad
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(log, f, ensure_ascii=False)
+                self.assertEqual(self.run_cmd("view", ok=False)["field"], "data", (bad, where))
 
 
 if __name__ == "__main__":
