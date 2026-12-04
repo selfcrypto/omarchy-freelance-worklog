@@ -101,19 +101,24 @@ Item {
     revision++
   }
 
-  // The review's pending autosave: dropped when the review is left, sent at
-  // once when the panel closes or the review goes back to work.
+  // The review's pending autosave: sent at once when the review is left, the
+  // panel closes or the review goes back to work; dropped when its session
+  // was replaced, confirmed or discarded. flushDraft returns what it sent.
   function cancelDraft() { draftTimer.stop() }
   function flushDraft() {
-    if (!draftTimer.running) return
+    if (!draftTimer.running) return null
     draftTimer.stop()
-    if (mode === "review") draftEdited(summaryEdit.text, tagsField.text)
+    if (mode !== "review") return null
+    var sent = { summary: summaryEdit.text, tags: tagsField.text }
+    draftEdited(sent.summary, sent.tags)
+    return sent
   }
-  // A draft written by another panel since this review loaded.
+  // A draft written by another panel since this review loaded, or the text
+  // this review sent before loading again. tags: a list or the field's text.
   function loadDraft(summary, tags) {
     draftTimer.stop()
     summaryEdit.text = summary || ""
-    tagsField.text = (tags || []).join(", ")
+    tagsField.text = Array.isArray(tags) ? tags.join(", ") : String(tags || "")
   }
 
   // A new entry: today one segment ending now, an hour long; another day

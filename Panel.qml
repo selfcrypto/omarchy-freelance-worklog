@@ -152,8 +152,15 @@ Panel {
     if (!ready) return
     if (target === "review" && sessionState !== "ending") target = "track"
     if (target === "away" && !svc.prompt) target = "track"
-    // A review left (or loaded again) drops its pending autosave.
-    if (page === "review") editor.cancelDraft()
+    // A review left (or loaded again) sends its pending autosave at once while
+    // its session is still the one in the view; a session replaced, confirmed
+    // or discarded drops it. Loaded again, the review keeps the text sent.
+    var sent = null
+    if (page === "review") {
+      if (view && view.active && view.active.id === reviewId) sent = editor.flushDraft()
+      else editor.cancelDraft()
+    }
+    var again = page === "review" && target === "review" && view.active.id === reviewId
     page = target
     if (target === "review") {
       editorMode = "review"
@@ -161,6 +168,7 @@ Panel {
       reviewId = view.active.id || ""
       reviewDraft = JSON.stringify(view.active.draft)
       editor.load(Model.rowsFromSegments(view.active.segments), view.active.draft.summary, view.active.draft.tags, view.active.company || svc.currentCompany)
+      if (again && sent) editor.loadDraft(sent.summary, sent.tags)
       Qt.callLater(editor.focusSummary)
       return
     }
@@ -611,6 +619,8 @@ Panel {
       // The page moved on meanwhile (the away prompt): a late answer leaves it there.
       if (root.page + "/" + root.editorMode !== form) return
       if (!r.ok) { editor.error = r.error; editor.errorField = r.field; return }
+      // Confirmed: text typed while the confirm ran has no session left.
+      if (root.editorMode === "review") editor.cancelDraft()
       if (root.editorMode === "review" || running) root.go("track")
       else root.go(root.returnPage)
     }
@@ -645,6 +655,15 @@ Panel {
     else if (action === "count") svc.unpause(p, done)
     else if (action === "keep") svc.keepPaused(p, done)
     else if (action === "end") svc.stop(p, done)
+  }
+
+  // Esc on the panel: Track closes it, the editor goes back, a company or
+  // terms form goes to its list, any other page (the review too) to Track.
+  function pressEscape() {
+    if (page === "track") root.close()
+    else if (page === "editor") cancelEditor()
+    else if (page === "companies" && companiesMode !== "list") { companiesMode = "list"; keyCatcher.forceActiveFocus() }
+    else go("track")
   }
 
   function cancelEditor() {
@@ -1572,10 +1591,7 @@ Panel {
         if (dialog.opened) { if (dialog.handleKey(event)) event.accepted = true; return }
         var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         if (event.key === Qt.Key_Escape) {
-          if (root.page === "track") root.close()
-          else if (root.page === "editor") root.cancelEditor()
-          else if (root.page === "companies" && root.companiesMode !== "list") { root.companiesMode = "list"; keyCatcher.forceActiveFocus() }
-          else root.go("track")
+          root.pressEscape()
           event.accepted = true
           return
         }

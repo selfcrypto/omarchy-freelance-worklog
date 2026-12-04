@@ -18,6 +18,9 @@ Checks:
   reaches a toast and leaves the review; a pending autosave is dropped when a
   replacement makes the review leave, and sent at once when the panel closes
 - a kept review takes the draft another panel wrote since, on reopen
+- text typed in the review and left with Esc before the autosave is sent at
+  once with the session's id and shown when the review opens again; a review
+  loaded again keeps the text it sent
 - the away prompt's four answers send the prompt shown; a refusal with nothing
   left to ask goes to Track, one with a rebuilt prompt stays, and Stay paused
   reaches Track (and its announce) only after the helper agreed
@@ -108,10 +111,16 @@ ShellRoot {
     function keepPaused(p, done) { return away("keep", p, done) }
     function stop(p, done) { return away("stop", p, done) }
     property string draftAnswer: "changed"
+    // An accepted draft lands in the view a moment later, as the helper's answer does.
     function saveDraft(summary, tags, id, done) {
-      console.log("PROBE draft id", id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none"))
-      if (done) done(draftAnswer === "ok" ? { ok: true, view: test.views.endA }
-        : { ok: false, error: "The session changed. The summary was not saved.", field: "changed" })
+      console.log("PROBE draft id", (id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none")) + (summary ? " summary " + summary : ""))
+      if (draftAnswer !== "ok") {
+        if (done) done({ ok: false, error: "The session changed. The summary was not saved.", field: "changed" })
+        return
+      }
+      var v = JSON.parse(JSON.stringify(test.views.endA))
+      v.active.draft = { summary: summary, tags: String(tags).split(",").map(function(t) { return t.trim() }).filter(function(t) { return t }) }
+      Qt.callLater(function() { svc.view = v; if (done) done({ ok: true, view: v }) })
     }
     function back(id, done) {
       console.log("PROBE back id", id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none"))
@@ -243,8 +252,21 @@ ShellRoot {
         // Stay paused: Track and its announce only after the helper agreed.
         svc.awayAnswer = "ok"; svc.logAnnounce = true; panel.answerAway("keep"); console.log("PROBE after", panel.page)
         svc.logAnnounce = false; svc.prompt = test.awayPrompt; panel.go("away"); panel.answerAway("end")
-        Qt.quit()
       }
+      // Typed in the review, then Esc before the 1 s autosave: the text goes
+      // at once with the session's id, and the review shows it when it opens again.
+      if (step === 30) {
+        svc.prompt = null; svc.draftAnswer = "ok"; svc.view = test.views.endA; panel.go("review")
+        panel.probeEditor.probeSummary.text = "Typed before Esc"; panel.probeEditor.probeSummary.textEdited()
+        panel.probeCatcher.forceActiveFocus(); panel.pressEscape(); console.log("PROBE escaped", panel.page)
+      }
+      if (step === 35) {
+        panel.go("review"); console.log("PROBE reopened summary", panel.probeEditor.summaryText)
+        // Typed, then the same review loads again: the text is sent and kept.
+        panel.probeEditor.probeSummary.text = "Typed before a reload"; panel.probeEditor.probeSummary.textEdited()
+        panel.go("review"); console.log("PROBE reloaded summary", panel.probeEditor.summaryText)
+      }
+      if (step === 40) { console.log("PROBE settled summary", panel.probeEditor.summaryText); Qt.quit() }
     }
   }
 }
@@ -386,10 +408,10 @@ def main():
         (p / "Panel.qml").unlink()
         editor = (p / "SessionEditor.qml").read_text()
         i = editor.index("  property string mode:")
-        (p / "SessionEditor.qml").write_text(editor[:i] + "  property alias probeTags: tagsField\n" + editor[i:])
+        (p / "SessionEditor.qml").write_text(editor[:i] + "  property alias probeTags: tagsField\n  property alias probeSummary: summaryEdit\n" + editor[i:])
         (p / "shell.qml").write_text(SHELL_QML.replace("__VIEWS__", json.dumps(views)))
 
-        r = subprocess.run(["timeout", "25", "qs", "-p", str(p), "--no-color"], env=env,
+        r = subprocess.run(["timeout", "30", "qs", "-p", str(p), "--no-color"], env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         probe = [line.split("PROBE ", 1)[1] for line in r.stdout.splitlines() if "PROBE " in line]
         want = [
@@ -416,6 +438,9 @@ def main():
             "kept review summary Typed on the other monitor",
             "page away", "unpause prompt shown", "after track",
             "resume prompt shown", "after away", "keep prompt shown", "announce", "after track", "stop prompt shown",
+            "draft id reviewed summary Typed before Esc", "escaped track", "reopened summary Typed before Esc",
+            "draft id reviewed summary Typed before a reload", "reloaded summary Typed before a reload",
+            "settled summary Typed before a reload",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:

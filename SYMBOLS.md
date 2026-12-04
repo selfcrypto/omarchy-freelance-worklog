@@ -213,7 +213,7 @@ Pure helpers shared by Service.qml, Panel.qml and the editor: formatting,
 - function clip L849
 - function firstLine L854
 
-## Panel.qml (3345 lines)
+## Panel.qml (3361 lines)
 Worklog: a bar pill (the running clock) with a panel of seven pages.
 - property svc L29
 - property ready L30
@@ -266,81 +266,82 @@ Worklog: a bar pill (the running clock) with a panel of seven pages.
 - property activityRange L145: Track page: the activity chart shows this week ("week") or 8 weeks ("weeks").
 - property monthChart L147: Month page: hours by day ("days") or by week ("weeks").
 - function go L151
-- function newEntry L179: dateKey: the day the new rows fall on (the month page's day rows).
-- function editSession L190
-- function editLive L201: The running or paused session in the form; once it ended, the review.
-- function openMonth L216
-- property monthRequest L227: so a slow reply never shows another company or cycle than the one picked.
-- function loadMonth L228
-- property monthLimit L257: The cycle the month page cannot go past: the one holding today.
-- function shiftMonth L263
-- property monthFilters L274: company, then archived ones that have sessions in the shown period.
-- function setMonthCompany L288
-- function cycleMonthCompany L300
-- property monthRows L306: Day and session rows, flattened for the keyboard cursor.
-- function billedIn L321: "21 Oct to 20 Nov 2026" when another cycle than the one of its dates bills the session.
-- property monthFigures L327: The figures the package card shows: the one company's, or null for all.
-- property monthOpenSec L328
-- property monthLiveFig L329
-- property monthSeries L331
-- property monthWeekSeries L332
-- property monthGuideHours L333
-- function formKey L336: Field keys on the companies forms: Ctrl+Enter saves, Esc goes back to the list.
-- function ensureVisible L353: Scroll the panel so `item` (a row) is in view.
-- property flashFrom L363: for a moment (`flashFrom` to `flashTo`, date keys).
-- property flashTo L364
-- function dayRowIndex L371
-- function revealDays L376
-- function revealWeek L390
-- function monthActivate L398
-- function askDeleteMonthRow L405
-- property selectedCompanyId L421: Company rows, the selected company's periods under it (newest first).
-- property companyRows L422
-- function companyIndex L434
-- property companyRow L439
-- property selectedCompany L440
-- function selectCompanyRow L442
-- function moveCompanyCursor L454
-- function activateCompanyRow L458
-- function editCompany L465
-- function saveCompany L477
-- function editPeriod L495: A period of `c`; null `period` adds one from the next cycle's first day.
-- property termsBilling L517
-- property termsDraft L518
-- property termsCheck L523
-- property termsCaption L526: A date in the middle of a cycle prorates that cycle.
-- function savePeriod L536
-- function askCompanyDelete L553
-- function loadHistory L580
-- function shiftWeek L588
-- property historyRows L601
-- function submitEditor L605
-- property awayAnswering L634: track page's announce never lands on a pause nobody was asked about.
-- function answerAway L635
-- function cancelEditor L650
-- function saveReviewDraft L663: means another session replaced it: say so and leave the review.
-- function askDestroy L676
-- function askDiscard L694: track page or the d key. Nothing is written; the dialog defaults to Cancel.
-- function askDeleteRow L704
-- function runConfirmed L717
-- function openHistoryMonth L742: The month page for the cycle holding the shown week's Monday.
-- function cycleCompany L749: Next active company on the track page (the live session moves with it).
-- function primaryAction L754
-- function formKept L769: company changed elsewhere is caught by the save itself.
-- property focusNow L778: The field the keyboard was in, given back when a kept form reopens.
-- property lastFocus L779
-- component KeyCap L841: A key as printed on the keyboard, for the keys the panel answers to.
-- component Card L862: A card: the shared fill and padding.
-- component CardHeader L880: Card header: a title on the left, a figure (or the chart readout) right.
-- component ChoiceChip L942: A pill-shaped choice: filled when on (the WireGuard verdict chip look).
-- component CompanyChips L986: A row of company chips; `companies` items carry id, name and archived.
-- component MoneyBlock L1009: `live` from Model.cycleLive, `fig` the helper's cycle figures.
-- component Meter L1300: says the bar should be by now.
-- component ActionRow L1330: A two-line action row with its key, as in the other panels.
-- component SessionRow L1404: A session in a list: day, times, duration; summary and tags under it.
-- component Hints L1477
-- property pillLabel L1506
-- property liveCompanyName L1515
+- function newEntry L187: dateKey: the day the new rows fall on (the month page's day rows).
+- function editSession L198
+- function editLive L209: The running or paused session in the form; once it ended, the review.
+- function openMonth L224
+- property monthRequest L235: so a slow reply never shows another company or cycle than the one picked.
+- function loadMonth L236
+- property monthLimit L265: The cycle the month page cannot go past: the one holding today.
+- function shiftMonth L271
+- property monthFilters L282: company, then archived ones that have sessions in the shown period.
+- function setMonthCompany L296
+- function cycleMonthCompany L308
+- property monthRows L314: Day and session rows, flattened for the keyboard cursor.
+- function billedIn L329: "21 Oct to 20 Nov 2026" when another cycle than the one of its dates bills the session.
+- property monthFigures L335: The figures the package card shows: the one company's, or null for all.
+- property monthOpenSec L336
+- property monthLiveFig L337
+- property monthSeries L339
+- property monthWeekSeries L340
+- property monthGuideHours L341
+- function formKey L344: Field keys on the companies forms: Ctrl+Enter saves, Esc goes back to the list.
+- function ensureVisible L361: Scroll the panel so `item` (a row) is in view.
+- property flashFrom L371: for a moment (`flashFrom` to `flashTo`, date keys).
+- property flashTo L372
+- function dayRowIndex L379
+- function revealDays L384
+- function revealWeek L398
+- function monthActivate L406
+- function askDeleteMonthRow L413
+- property selectedCompanyId L429: Company rows, the selected company's periods under it (newest first).
+- property companyRows L430
+- function companyIndex L442
+- property companyRow L447
+- property selectedCompany L448
+- function selectCompanyRow L450
+- function moveCompanyCursor L462
+- function activateCompanyRow L466
+- function editCompany L473
+- function saveCompany L485
+- function editPeriod L503: A period of `c`; null `period` adds one from the next cycle's first day.
+- property termsBilling L525
+- property termsDraft L526
+- property termsCheck L531
+- property termsCaption L534: A date in the middle of a cycle prorates that cycle.
+- function savePeriod L544
+- function askCompanyDelete L561
+- function loadHistory L588
+- function shiftWeek L596
+- property historyRows L609
+- function submitEditor L613
+- property awayAnswering L644: track page's announce never lands on a pause nobody was asked about.
+- function answerAway L645
+- function pressEscape L662: terms form goes to its list, any other page (the review too) to Track.
+- function cancelEditor L669
+- function saveReviewDraft L682: means another session replaced it: say so and leave the review.
+- function askDestroy L695
+- function askDiscard L713: track page or the d key. Nothing is written; the dialog defaults to Cancel.
+- function askDeleteRow L723
+- function runConfirmed L736
+- function openHistoryMonth L761: The month page for the cycle holding the shown week's Monday.
+- function cycleCompany L768: Next active company on the track page (the live session moves with it).
+- function primaryAction L773
+- function formKept L788: company changed elsewhere is caught by the save itself.
+- property focusNow L797: The field the keyboard was in, given back when a kept form reopens.
+- property lastFocus L798
+- component KeyCap L860: A key as printed on the keyboard, for the keys the panel answers to.
+- component Card L881: A card: the shared fill and padding.
+- component CardHeader L899: Card header: a title on the left, a figure (or the chart readout) right.
+- component ChoiceChip L961: A pill-shaped choice: filled when on (the WireGuard verdict chip look).
+- component CompanyChips L1005: A row of company chips; `companies` items carry id, name and archived.
+- component MoneyBlock L1028: `live` from Model.cycleLive, `fig` the helper's cycle figures.
+- component Meter L1319: says the bar should be by now.
+- component ActionRow L1349: A two-line action row with its key, as in the other panels.
+- component SessionRow L1423: A session in a list: day, times, duration; summary and tags under it.
+- component Hints L1496
+- property pillLabel L1525
+- property liveCompanyName L1534
 
 ## Service.qml (693 lines)
 Worklog service: the one owner of the session state. The shell loads it
@@ -437,7 +438,7 @@ Worklog service: the one owner of the session state. The shell loads it
 - function idleChanged L544
 - property dataDir L567: Same lookup as the helper's data_dir().
 
-## SessionEditor.qml (749 lines)
+## SessionEditor.qml (754 lines)
 The session form: what was done, tags, the work segments and their totals,
 - property mode L24
 - property foreground L25
@@ -477,21 +478,21 @@ The session form: what was done, tags, the work segments and their totals,
 - signal escapePressed L74
 - function rowsArray L78
 - function load L87
-- function cancelDraft L106: once when the panel closes or the review goes back to work.
-- function flushDraft L107
-- function loadDraft L113: A draft written by another panel since this review loaded.
-- function loadNew L121: 09:00 to 10:00 on that day.
-- function focusSummary L134: Delayed: the panel's own focus prime lands on its key catcher first.
-- function setRow L141
-- function addRow L147
-- function removeRow L166
-- function shiftDate L172
-- function minutesNow L178
-- function submit L184
-- function addTag L193
-- function fieldKey L202: form, Tab walks the fields (plain Tab would otherwise reach the panel).
-- component Caption L218
-- component Chip L225
+- function cancelDraft L107: was replaced, confirmed or discarded. flushDraft returns what it sent.
+- function flushDraft L108
+- function loadDraft L118: this review sent before loading again. tags: a list or the field's text.
+- function loadNew L126: 09:00 to 10:00 on that day.
+- function focusSummary L139: Delayed: the panel's own focus prime lands on its key catcher first.
+- function setRow L146
+- function addRow L152
+- function removeRow L171
+- function shiftDate L177
+- function minutesNow L183
+- function submit L189
+- function addTag L198
+- function fieldKey L207: form, Tab walks the fields (plain Tab would otherwise reach the panel).
+- component Caption L223
+- component Chip L230
 
 ## TimeField.qml (55 lines)
 An HH:MM field for the session editor, on KeyField (no editable Qt text
@@ -545,16 +546,16 @@ Model.js: TZ=Europe/Madrid node --test tests
 - function pkg L9
 - function view L16
 
-## tests/panel/run.py (451 lines)
+## tests/panel/run.py (476 lines)
 Panel forms across a close: the real Panel.qml under qs, offscreen, with a
-- const REPO L38
-- const SHELL L39
-- const KEYBOARD_PANEL L43
-- const SHELL_QML L67
-- const SERVICE_RUN L256
-- const SERVICE_SHELL L266
-- def service_checks(p, views) L303
-- def main() L329
+- const REPO L41
+- const SHELL L42
+- const KEYBOARD_PANEL L46
+- const SHELL_QML L70
+- const SERVICE_RUN L278
+- const SERVICE_SHELL L288
+- def service_checks(p, views) L325
+- def main() L351
 
 ## tests/paste/copy.qml (14 lines)
 KeyField's copy and cut (bin/wl-copy records them; WLCOPY_FAIL makes it
