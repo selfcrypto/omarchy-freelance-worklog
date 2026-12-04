@@ -1358,6 +1358,23 @@ def check_active_id(store, args, error):
         raise Refusal(error, "changed")
 
 
+PAUSE_CHANGED = "The pause changed. Nothing was done."
+
+
+def check_pause(store, args):
+    """--id and --pause: the session and paused segment (its start) an away
+    prompt asked about. Another session, another pause of the same session or
+    no pause at all is refused; without either the command acts on the current
+    session, as IPC and the command line do."""
+    if args.id is None and args.pause is None:
+        return
+    check_active_id(store, args, PAUSE_CHANGED)
+    a = store.active
+    segs = a["session"]["segments"] if a else []
+    if not a or a["state"] != "paused" or not segs or (args.pause is not None and segs[-1]["start"] != args.pause):
+        raise Refusal(PAUSE_CHANGED, "changed")
+
+
 def need_state(store, *states):
     state = store.active["state"] if store.active else "idle"
     if state not in states:
@@ -1418,6 +1435,7 @@ def cmd_pause(store, args, now):
 
 
 def cmd_resume(store, args, now):
+    check_pause(store, args)
     state = need_state(store, "paused", "ending")
     if state == "ending":
         return cmd_back(store, args, now)
@@ -1437,6 +1455,7 @@ def cmd_resume(store, args, now):
 
 def cmd_unpause(store, args, now):
     """Count the pause as work: the last segment runs on as if never closed."""
+    check_pause(store, args)
     need_state(store, "paused")
     segments = [dict(x) for x in store.active["session"]["segments"]]
     segments[-1]["end"] = None
@@ -1450,6 +1469,7 @@ def cmd_unpause(store, args, now):
 
 
 def cmd_stop(store, args, now):
+    check_pause(store, args)
     state = need_state(store, "running", "paused")
     if state == "running":
         at = min(parse_iso(args.at), now) if args.at else now
@@ -1595,6 +1615,7 @@ def cmd_recover(store, args, now):
 
 
 def cmd_announce(store, args, now):
+    check_pause(store, args)
     if store.active:
         store.active["announced"] = True
 
@@ -2505,6 +2526,7 @@ def parser():
     p.add_argument("--segments")
     p.add_argument("--base")
     p.add_argument("--id")
+    p.add_argument("--pause")
     p.add_argument("--boot-id", dest="boot_id")
     p.add_argument("--week")
     p.add_argument("--month")

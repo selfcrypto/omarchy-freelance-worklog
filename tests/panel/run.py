@@ -18,6 +18,14 @@ Checks:
   reaches a toast and leaves the review; a pending autosave is dropped when a
   replacement makes the review leave, and sent at once when the panel closes
 - a kept review takes the draft another panel wrote since, on reopen
+- the away prompt's four answers send the prompt shown; a refusal with nothing
+  left to ask goes to Track, one with a rebuilt prompt stays, and Stay paused
+  reaches Track (and its announce) only after the helper agreed
+- the real Service.qml (its helper calls intercepted): an away answer carries
+  the prompt's session id and paused segment, a refusal says so, reads the
+  view again and asks about the pause in force; a prompt whose pause ended
+  elsewhere is rebuilt by the clock; IPC resume stays a one-shot command; the
+  track page's announce names the pause of its view
 """
 import json
 import os
@@ -61,6 +69,8 @@ import Quickshell
 ShellRoot {
   id: test
   property var views: __VIEWS__
+  property var awayPrompt: ({ reason: "idle", awaySec: 600, since: views.pausedA.active.lastEnd, id: views.pausedA.active.id,
+    pause: views.pausedA.active.segments[views.pausedA.active.segments.length - 1].start })
   QtObject {
     id: svc
     property bool ready: true
@@ -81,7 +91,22 @@ ShellRoot {
     property real pauseSec: 0
     property real todaySec: 0
     property string pauseReason: ""
-    function announce() {}
+    property bool logAnnounce: false
+    function announce() { if (logAnnounce) console.log("PROBE announce") }
+    // Away answers: the fake helper refuses ("changed"), refuses after the
+    // service rebuilt the prompt ("rebuilt"), or agrees ("ok").
+    property string awayAnswer: "changed"
+    function away(name, p, done) {
+      console.log("PROBE", name, "prompt", p && p === test.awayPrompt ? "shown" : "none")
+      prompt = null
+      if (awayAnswer === "rebuilt") prompt = test.awayPrompt
+      if (done) done(awayAnswer === "ok" ? { ok: true } : { ok: false, error: "The pause changed. Nothing was done.", field: "changed" })
+      return "ok"
+    }
+    function resume(p, done) { return away("resume", p, done) }
+    function unpause(p, done) { return away("unpause", p, done) }
+    function keepPaused(p, done) { return away("keep", p, done) }
+    function stop(p, done) { return away("stop", p, done) }
     property string draftAnswer: "changed"
     function saveDraft(summary, tags, id, done) {
       console.log("PROBE draft id", id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none"))
@@ -204,11 +229,101 @@ ShellRoot {
       }
       // The other monitor's panel wrote a newer draft of the same session.
       if (step === 27) { svc.view = test.views.endA2; panel.open() }
-      if (step === 28) { console.log("PROBE kept", panel.page, "summary", panel.probeEditor.summaryText); Qt.quit() }
+      if (step === 28) {
+        console.log("PROBE kept", panel.page, "summary", panel.probeEditor.summaryText)
+        // Away prompt: refused with nothing left to ask, then Track.
+        svc.view = test.views.pausedA; svc.prompt = test.awayPrompt; panel.go("away")
+        console.log("PROBE page", panel.page)
+        panel.answerAway("count"); console.log("PROBE after", panel.page)
+      }
+      if (step === 29) {
+        // Refused, the service asked again: the page stays on the new prompt.
+        svc.awayAnswer = "rebuilt"; svc.prompt = test.awayPrompt; panel.go("away")
+        panel.answerAway("resume"); console.log("PROBE after", panel.page)
+        // Stay paused: Track and its announce only after the helper agreed.
+        svc.awayAnswer = "ok"; svc.logAnnounce = true; panel.answerAway("keep"); console.log("PROBE after", panel.page)
+        svc.logAnnounce = false; svc.prompt = test.awayPrompt; panel.go("away"); panel.answerAway("end")
+        Qt.quit()
+      }
     }
   }
 }
 """
+
+
+# The real Service.qml with its helper calls, summons and toasts intercepted:
+# run() logs the arguments and answers from the script below.
+SERVICE_RUN = """  property var probeAnswer: ({ ok: true })
+  // The clock's own reads (a new local day) are left out of the log.
+  property bool probeViews: true
+  function run(args, done) {
+    if (args[0] !== "recover" && args[0] !== "heartbeat" && (args[0] !== "view" || probeViews)) console.log("PROBE run", JSON.stringify(args))
+    var r = args[0] === "view" || args[0] === "recover" || args[0] === "heartbeat" ? { ok: true, view: view } : probeAnswer
+    if (done) done(r)
+  }
+"""
+
+SERVICE_SHELL = """import QtQuick
+import Quickshell
+ShellRoot {
+  id: test
+  property var views: __VIEWS__
+  WorklogService { id: svc }
+  function who(p) { return !p ? "none" : (p.id === views.pausedA.active.id ? "A" : (p.id === views.pausedB.active.id ? "B" : "other")) }
+  property int step: 0
+  Timer {
+    interval: 300; running: true; repeat: true
+    onTriggered: {
+      step++
+      if (step === 1) {
+        // A's prompt is open; elsewhere A ends and B pauses on idle.
+        svc.view = test.views.pausedA; svc.checkReturn()
+        var a = svc.prompt
+        console.log("PROBE prompt", test.who(a))
+        svc.view = test.views.pausedB
+        svc.probeAnswer = { ok: false, error: "The pause changed. Nothing was done.", field: "changed" }
+        svc.unpause(a, function(r) { console.log("PROBE answered", r.field, "prompt", test.who(svc.prompt)) })
+        // B's own prompt goes through; IPC resume stays a one-shot command.
+        svc.probeAnswer = { ok: true }
+        svc.resume(svc.prompt, null)
+        svc.resume()
+        // The track page's announce names the pause its view showed.
+        svc.announce()
+        // A prompt left over from A while B is paused: the clock asks about B.
+        svc.prompt = a
+        svc.probeViews = false
+      }
+      if (step === 6) { console.log("PROBE tick prompt", test.who(svc.prompt)); Qt.quit() }
+    }
+  }
+}
+"""
+
+
+def service_checks(p, views):
+    service = (REPO / "Service.qml").read_text()
+    start = service.index("  function run(args, done) {")
+    end = service.index("  property double lastBusyToastMs", start)
+    service = service[:start] + SERVICE_RUN + service[end:]
+    for old, new in (
+        ('Quickshell.execDetached(["timeout", "-k", "2", "5", "omarchy-shell", "shell", "summon", pluginId])',
+         'console.log("PROBE summon", page)'),
+        ('Quickshell.execDetached(["timeout", "-k", "2", "5", "omarchy-notification-send", "-g", "\U000f051f", Model.clip(title, 80), Model.clip(body, 300)])',
+         'console.log("PROBE notify", body)'),
+        ('["timeout", "-k", "2", "4", "omarchy-hyprland-session-locked"]', '["false"]'),
+    ):
+        assert old in service, old
+        service = service.replace(old, new)
+    (p / "WorklogService.qml").write_text(service)
+    shutil.copy(REPO / "HelperRunner.qml", p / "HelperRunner.qml")
+    shutil.copy(REPO / "Model.js", p / "Model.js")
+    (p / "shell.qml").write_text(SERVICE_SHELL.replace("__VIEWS__", json.dumps(views)))
+    (p / "runtime").mkdir(mode=0o700)
+    env = dict(os.environ, HOME=str(p), WORKLOG_DATA_DIR=str(p / "data"), QT_QPA_PLATFORM="offscreen",
+               XDG_RUNTIME_DIR=str(p / "runtime"))
+    r = subprocess.run(["timeout", "15", "qs", "-p", str(p), "--no-color"], env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return r, [line.split("PROBE ", 1)[1] for line in r.stdout.splitlines() if "PROBE " in line]
 
 
 def main():
@@ -247,6 +362,13 @@ def main():
         helper("12:50", "start")
         views["endB"] = helper("13:00", "stop")
         views["endA2"] = json.loads(json.dumps(views["endA"]))
+        # Two automatic pauses of two sessions, for the away prompt.
+        helper("13:01", "discard")
+        helper("13:02", "start")
+        views["pausedA"] = helper("13:10", "pause", "--reason", "idle")
+        helper("13:11", "discard")
+        helper("13:20", "start")
+        views["pausedB"] = helper("13:30", "pause", "--reason", "idle")
         views["endA2"]["active"]["draft"] = {"summary": "Typed on the other monitor", "tags": []}
 
         for f in REPO.glob("*.qml"):
@@ -292,6 +414,8 @@ def main():
             "back id reviewed", "notify The session changed. Nothing was reopened.", "after track",
             "replaced track", "quiet", "draft id reviewed",
             "kept review summary Typed on the other monitor",
+            "page away", "unpause prompt shown", "after track",
+            "resume prompt shown", "after away", "keep prompt shown", "announce", "after track", "stop prompt shown",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:
@@ -300,6 +424,28 @@ def main():
             print("want", want)
             raise SystemExit(1)
         print("panel: %d checks passed" % len(want))
+
+        svc_dir = p / "service"
+        svc_dir.mkdir()
+        a, b = views["pausedA"]["active"], views["pausedB"]["active"]
+        r, probe = service_checks(svc_dir, {"pausedA": views["pausedA"], "pausedB": views["pausedB"]})
+        want = [
+            "summon away", "prompt A",
+            "run " + json.dumps(["unpause", "--id", a["id"], "--pause", a["segments"][-1]["start"]], separators=(",", ":")),
+            "notify The pause changed. Nothing was done.",
+            'run ["view"]', "summon away", "answered changed prompt B",
+            "run " + json.dumps(["resume", "--id", b["id"], "--pause", b["segments"][-1]["start"]], separators=(",", ":")),
+            'run ["resume"]',
+            "run " + json.dumps(["announce", "--id", b["id"], "--pause", b["segments"][-1]["start"]], separators=(",", ":")),
+            "summon away", "tick prompt B",
+        ]
+        errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
+        if probe != want or errors or r.returncode != 0:
+            print(r.stdout)
+            print("got ", probe)
+            print("want", want)
+            raise SystemExit(1)
+        print("service: %d checks passed" % len(want))
 
 
 main()

@@ -620,10 +620,31 @@ Panel {
     else if (editorMode === "edit") svc.updateSession(editingId, segments, summary, tags, done, company, editor.billIn, editingBase)
     else if (editorMode === "live") svc.editActive(liveBase, segments, summary, tags, view.active && company !== view.active.company ? company : "", done)
     else if (running) svc.startWithSegments(segments, company, function(r) {
-      if (r.ok) svc.saveDraft(summary, tags)
+      // The draft goes to the session this start created, never a later one.
+      if (r.ok && r.view && r.view.active) svc.saveDraft(summary, tags, r.view.active.id)
       done(r)
     })
     else svc.addSession(segments, summary, tags, done, company, editor.billIn)
+  }
+
+  // The away prompt's answers carry the prompt shown. A stale one is refused
+  // and the service asks again from a fresh view; with nothing left to ask the
+  // page goes to Track. Stay paused goes there once the helper agreed, so the
+  // track page's announce never lands on a pause nobody was asked about.
+  property bool awayAnswering: false
+  function answerAway(action) {
+    var p = svc.prompt
+    if (!p) return
+    awayAnswering = true
+    var done = function(r) {
+      root.awayAnswering = false
+      if (root.page !== "away") return
+      if ((r && r.ok && action === "keep") || (!r || !r.ok) && !root.svc.prompt) root.go("track")
+    }
+    if (action === "resume") svc.resume(p, done)
+    else if (action === "count") svc.unpause(p, done)
+    else if (action === "keep") svc.keepPaused(p, done)
+    else if (action === "end") svc.stop(p, done)
   }
 
   function cancelEditor() {
@@ -808,6 +829,11 @@ Panel {
       if (root.page === "review" && root.sessionState !== "ending") root.go("track")
       if (root.page === "editor" && root.editorMode === "live") root.go("track")
       if (root.page === "away" && !root.svc.prompt) root.go("track")
+    }
+    // The prompt dropped by the service (its pause ended elsewhere) while
+    // nothing was being answered here.
+    function onPromptChanged() {
+      if (root.opened && root.page === "away" && !root.svc.prompt && !root.awayAnswering) root.go("track")
     }
   }
 
@@ -1618,10 +1644,10 @@ Panel {
           return
         }
         if (root.page === "away") {
-          if (event.text === "r") root.svc.resume()
-          else if (event.text === "c") root.svc.unpause()
-          else if (event.text === "p") { root.svc.keepPaused(); root.go("track") }
-          else if (event.text === "e") root.svc.stop()
+          if (event.text === "r") root.answerAway("resume")
+          else if (event.text === "c") root.answerAway("count")
+          else if (event.text === "p") root.answerAway("keep")
+          else if (event.text === "e") root.answerAway("end")
           else return
           event.accepted = true
           return
@@ -2228,28 +2254,28 @@ Panel {
                   caption: "The time away is not counted"
                   key: "r"
                   primary: true
-                  onTriggered: root.svc.resume()
+                  onTriggered: root.answerAway("resume")
                 }
                 ActionRow {
                   glyph: "󰄬"
                   title: "Count it as work"
                   caption: root.svc && root.svc.prompt ? "Add the " + Model.fmtDuration(root.svc.prompt.awaySec) + " away and keep running" : ""
                   key: "c"
-                  onTriggered: root.svc.unpause()
+                  onTriggered: root.answerAway("count")
                 }
                 ActionRow {
                   glyph: "󰏤"
                   title: "Stay paused"
                   caption: "Resume later from the bar"
                   key: "p"
-                  onTriggered: { root.svc.keepPaused(); root.go("track") }
+                  onTriggered: root.answerAway("keep")
                 }
                 ActionRow {
                   glyph: "󰓛"
                   title: "End the session"
                   caption: "Review and confirm what you did"
                   key: "e"
-                  onTriggered: root.svc.stop()
+                  onTriggered: root.answerAway("end")
                 }
               }
             }

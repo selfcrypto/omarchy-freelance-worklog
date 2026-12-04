@@ -106,7 +106,9 @@ Item {
   property string lastError: ""
   property string lastErrorField: ""
   property bool locked: false
-  // Set when the user is back from an automatic pause: { reason, awaySec, since }.
+  // Set when the user is back from an automatic pause: { reason, awaySec,
+  // since, id, pause }; id and pause (the paused segment's start) say which
+  // pause it asks about.
   property var prompt: null
   property double lastReminderMs: 0
   property double lastReviewToastMs: 0
@@ -279,8 +281,11 @@ Item {
     return "ok"
   }
 
-  function resume() {
+  // p: the away prompt answered, whose session and pause the helper checks
+  // under its lock. Without it (IPC, the pill) the current session resumes.
+  function resume(p, done) {
     prompt = null
+    if (p) { promptRun(["resume"], p, done); return "ok" }
     if (sessionState === "ending") { run(["back"]); return "ok" }
     if (sessionState !== "paused") return "no-op: " + sessionState
     run(["resume"])
@@ -288,16 +293,34 @@ Item {
   }
 
   // The away time counts as work: the paused segment runs on.
-  function unpause() {
+  function unpause(p, done) {
     prompt = null
+    if (p) { promptRun(["unpause"], p, done); return "ok" }
     if (sessionState !== "paused") return "no-op: " + sessionState
     run(["unpause"])
     return "ok"
   }
 
-  function keepPaused() {
+  function keepPaused(p, done) {
     prompt = null
-    run(["announce"])
+    if (p) promptRun(["announce"], p, done)
+    else run(["announce"])
+  }
+
+  // An answer to the away prompt carries its session id and paused segment.
+  // A refusal (another session or another pause by now) is said, the view is
+  // read again and the prompt rebuilt from it when the pause in force needs one.
+  function promptRun(args, p, done, then) {
+    run(args.concat(["--id", String(p.id || ""), "--pause", String(p.pause || "")]), function(r) {
+      if (r && r.ok && then) then(r)
+      if (!r || r.ok || r.field !== "changed") { if (done) done(r); return }
+      root.notify("Worklog", r.error)
+      root.run(["view"], function() {
+        root.prompt = null
+        root.checkReturn()
+        if (done) done(r)
+      })
+    })
   }
 
   function toggle() {
@@ -308,8 +331,9 @@ Item {
     return "no-op: ending"
   }
 
-  function stop() {
+  function stop(p, done) {
     prompt = null
+    if (p) { promptRun(["stop"], p, done, function() { root.openRequested("review") }); return "ok" }
     if (sessionState === "ending") { openRequested("review"); return "no-op: ending" }
     if (sessionState !== "running" && sessionState !== "paused") return "no-op: " + sessionState
     run(["stop"], function(r) { if (r.ok) root.openRequested("review") })
@@ -387,18 +411,33 @@ Item {
     })
   }
 
-  function announce() { if (!announced) run(["announce"]) }
+  // The track page showed the pause of this view: it is announced, unless
+  // another session or another pause is in force when the helper runs.
+  function announce() {
+    if (announced || !view || !view.active) return
+    var segs = view.active.segments
+    run(["announce", "--id", String(view.active.id), "--pause", segs.length ? String(segs[segs.length - 1].start) : ""])
+  }
 
   // ------------------------------------------------------------ automatic pauses
 
   readonly property bool autoPaused: sessionState === "paused" && !announced
     && (pauseReason === "lock" || pauseReason === "idle" || pauseReason === "suspend" || pauseReason === "restart")
 
+  // The prompt still asks about the pause in force: same session, same paused segment.
+  function promptCurrent(p) {
+    var a = view ? view.active : null
+    var segs = a ? a.segments : []
+    return sessionState === "paused" && !!a && a.id === p.id && segs.length > 0 && segs[segs.length - 1].start === p.pause
+  }
+
   // Back at the machine after an automatic pause: ask, once.
   function checkReturn() {
     if (!autoPaused || prompt !== null || locked) return
     if (idleMonitor && idleMonitor.isIdle) return
-    prompt = { reason: pauseReason, awaySec: pauseSec, since: view.active.lastEnd }
+    var segs = view.active.segments
+    prompt = { reason: pauseReason, awaySec: pauseSec, since: view.active.lastEnd,
+      id: view.active.id, pause: segs.length ? segs[segs.length - 1].start : "" }
     openRequested("away")
   }
 
@@ -418,7 +457,10 @@ Item {
       var day = Model.localDateKey(now)
       if (root.view && day !== root.view.today.date && !root.helperBusy) root.refresh()
       // An edit can move the end of the paused segment under the prompt.
-      if (root.prompt && root.view.active) root.prompt = Object.assign({}, root.prompt, { awaySec: root.pauseSec, since: root.view.active.lastEnd })
+      // Another session or another pause by now: ask again about that one.
+      if (root.prompt && root.promptCurrent(root.prompt))
+        root.prompt = Object.assign({}, root.prompt, { awaySec: root.pauseSec, since: root.view.active.lastEnd })
+      else if (root.prompt) { root.prompt = null; root.checkReturn() }
       root.remind(now)
     }
   }

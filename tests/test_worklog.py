@@ -171,6 +171,41 @@ class Helper(unittest.TestCase):
         self.run_cmd("draft", "--id", b, "--summary", "late", now="2026-10-27T09:27:00Z", ok=False)
         self.assertFalse(self.has_active())
 
+    def test_stale_away_prompt_changes_nothing(self):
+        # A's prompt (automatic pause) is open; elsewhere A is discarded and
+        # B starts and pauses on idle. Each away action carries A's id and pause.
+        v = self.run_cmd("start", now="2026-10-27T12:00:00Z")["view"]
+        self.run_cmd("pause", "--reason", "idle", now="2026-10-27T12:10:00Z")
+        a, a_pause = v["active"]["id"], v["active"]["segments"][-1]["start"]
+        self.run_cmd("discard", now="2026-10-27T12:11:00Z")
+        b = self.run_cmd("start", now="2026-10-27T13:00:00Z")["view"]["active"]
+        self.run_cmd("pause", "--reason", "idle", now="2026-10-27T13:10:00Z")
+        before = self.files()
+        for cmd in ("unpause", "resume", "announce", "stop"):
+            r = self.run_cmd(cmd, "--id", a, "--pause", a_pause, now="2026-10-27T14:00:00Z", ok=False)
+            self.assertEqual((r["field"], r["error"]), ("changed", "The pause changed. Nothing was done."), cmd)
+        self.assertEqual(self.files(), before)
+        # Another pause of the same session: the prompt of the first one is stale.
+        b_pause = b["segments"][-1]["start"]
+        self.run_cmd("resume", "--id", b["id"], "--pause", b_pause, now="2026-10-27T14:00:00Z")
+        self.run_cmd("pause", "--reason", "lock", now="2026-10-27T14:30:00Z")
+        before = self.files()
+        r = self.run_cmd("unpause", "--id", b["id"], "--pause", b_pause, now="2026-10-27T15:00:00Z", ok=False)
+        self.assertEqual(r["field"], "changed")
+        self.assertEqual(self.files(), before)
+        # The prompt of the pause in force counts it as work; one-shot
+        # commands without identity still act on the current session.
+        now_pause = self.active()["session"]["segments"][-1]["start"]
+        self.run_cmd("unpause", "--id", b["id"], "--pause", now_pause, now="2026-10-27T15:00:00Z")
+        self.assertIsNone(self.active()["session"]["segments"][-1]["end"])
+        self.run_cmd("pause", now="2026-10-27T15:10:00Z")
+        self.run_cmd("resume", now="2026-10-27T15:20:00Z")
+        self.assertEqual(self.active()["state"], "running")
+        # A running session is no pause to answer.
+        r = self.run_cmd("stop", "--id", b["id"], "--pause", self.active()["session"]["segments"][-1]["start"],
+                         now="2026-10-27T15:30:00Z", ok=False)
+        self.assertEqual(r["field"], "changed")
+
     def test_draft_survives(self):
         self.run_cmd("start", now="2026-10-27T08:00:00Z")
         self.run_cmd("draft", "--summary", "half written", "--tags", "a,b")
