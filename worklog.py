@@ -182,10 +182,14 @@ def monday_of_key(key):
 
 
 def parse_month_key(key):
+    """Only the stored form YYYY-MM: keys are compared as text (waived,
+    overageRates, billIn), and the load check refuses any other form."""
     try:
-        y, m = (int(p) for p in key.split("-"))
+        if not re.fullmatch(r"\d{4}-\d{2}", key):
+            raise ValueError
+        y, m = int(key[:4]), int(key[5:])
         date(y, m, 1)
-    except (ValueError, AttributeError):
+    except (ValueError, TypeError):
         raise Refusal("not a month: " + str(key)[:20], "month")
     return y, m
 

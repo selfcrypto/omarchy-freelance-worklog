@@ -591,7 +591,7 @@ Render check for the session form and the chart (run.sh): each case at a
 ## tests/render/run.sh (30 lines)
 Render check of the session form and the chart under Quickshell:
 
-## tests/test_companies.py (789 lines)
+## tests/test_companies.py (837 lines)
 Companies, contract periods and billing cycles (v2):
 - const FIXTURE_TERMS L12
 - const HELPER L15
@@ -599,7 +599,7 @@ Companies, contract periods and billing cycles (v2):
 - def load_module() L19
 - const W L27
 - def seg(start, end) L30
-- class Companies L34 [setUp, tearDown, run_cmd, log, add, terms, company, month, figures, test_migration_from_v1, test_newer_version_refused_and_left_alone, test_cycle_bounds, test_terms_in_force_and_uncontracted, test_partial_first_month_under_calendar_cycles, test_mid_cycle_change_prorated, test_fee_change_does_not_alter_past_cycles, test_hourly_company, test_company_scoping, test_cycle_boundaries, test_start_uses_current_company, test_archive_rules, test_last_company_cannot_be_deleted, test_company_validation, test_session_company_edit, test_reports, test_report_split_and_uncontracted, test_extra_hours_billed_or_waived, test_extra_hour_rate_of_one_cycle, test_stored_cycle_rates_are_checked, test_extra_hour_rate_defaults_to_the_standard_rate, test_report_splits_a_session_over_a_terms_change, test_currency_changes_only_on_a_cycle_start, test_migration_counts_a_pending_v1_session, test_unknown_company_in_a_v2_active_file_is_refused, test_stored_numbers_must_be_numbers, test_markdown_report_escapes_the_data, test_money_rounds_half_up_like_the_panel, test_moving_terms_onto_other_terms_is_refused, test_a_report_set_shares_one_name, test_fresh_install_defaults_are_neutral, test_load_validation_companies, test_half_cent_vat_rounds_up, test_report_keeps_a_fractional_vat_rate, test_resume_cannot_overlap_a_confirmed_session_or_start_later, test_month_lists_a_session_on_every_day_it_has_work, carry, test_session_billed_in_the_next_cycle, test_carried_hours_count_for_the_extra_hours, test_bill_in_is_checked_and_kept_only_when_it_moves_the_session, test_report_of_a_cycle_with_carried_sessions, test_stale_company_forms_are_refused]
+- class Companies L34 [setUp, tearDown, run_cmd, log, add, terms, company, month, figures, test_migration_from_v1, test_newer_version_refused_and_left_alone, test_cycle_bounds, test_terms_in_force_and_uncontracted, test_partial_first_month_under_calendar_cycles, test_mid_cycle_change_prorated, test_fee_change_does_not_alter_past_cycles, test_hourly_company, test_company_scoping, test_cycle_boundaries, test_start_uses_current_company, test_archive_rules, test_last_company_cannot_be_deleted, test_company_validation, test_session_company_edit, test_reports, test_report_split_and_uncontracted, test_extra_hours_billed_or_waived, test_extra_hour_rate_of_one_cycle, test_stored_cycle_rates_are_checked, test_extra_hour_rate_defaults_to_the_standard_rate, test_report_splits_a_session_over_a_terms_change, test_currency_changes_only_on_a_cycle_start, test_migration_counts_a_pending_v1_session, test_unknown_company_in_a_v2_active_file_is_refused, test_stored_numbers_must_be_numbers, test_markdown_report_escapes_the_data, test_money_rounds_half_up_like_the_panel, test_moving_terms_onto_other_terms_is_refused, test_a_report_set_shares_one_name, test_fresh_install_defaults_are_neutral, test_load_validation_companies, test_half_cent_vat_rounds_up, test_report_keeps_a_fractional_vat_rate, test_resume_cannot_overlap_a_confirmed_session_or_start_later, test_month_lists_a_session_on_every_day_it_has_work, carry, test_session_billed_in_the_next_cycle, test_carried_hours_count_for_the_extra_hours, test_bill_in_is_checked_and_kept_only_when_it_moves_the_session, test_report_of_a_cycle_with_carried_sessions, test_stale_company_forms_are_refused, test_every_accepted_write_leaves_files_readable]
 
 ## tests/test_worklog.py (895 lines)
 Data layer tests: python3 -m unittest discover -s tests
@@ -607,7 +607,7 @@ Data layer tests: python3 -m unittest discover -s tests
 - const HELPER L15
 - class Helper L18 [setUp, tearDown, run_cmd, log, has_active, active, test_full_cycle, test_commands_in_wrong_state_are_no_ops, test_start_while_paused_resumes, test_idle_pause_back_dated_and_clamped, test_unpause_counts_the_gap_as_work, test_back_from_review, test_confirm_without_args_uses_the_draft, test_discard, test_discard_spares_a_session_that_replaced_its_own, test_discard_of_its_own_session_survives_a_pause, test_draft_survives, test_start_with_earlier_segments, test_start_with_closed_last_segment_refused, test_recover_same_boot_fresh_heartbeat, test_recover_stale_heartbeat, test_recover_other_boot, test_recover_keeps_review, test_midnight_split, test_dst_weekend_counts_real_seconds, test_week_figures, test_trend_has_eight_weeks_oldest_first, test_month_and_money, test_money_over_the_package, test_legacy_settings_seed_the_first_company, test_validation, test_overlap_with_other_session_and_running, test_short_segments_dropped_at_confirm, test_empty_session_cannot_be_confirmed, test_confirm_with_edited_segments, test_update_delete_and_sorting, test_sessions_by_week_and_month, test_backup_once_per_day, test_corrupt_log_moved_aside, test_concurrent_writers, test_export_week, test_export_month_spanish_rounded_with_discount, test_confirm_retried_after_a_cut_does_not_duplicate, test_recover_drops_an_already_confirmed_active, test_export_clips_sessions_to_the_period, test_unpause_after_restart_keeps_the_counted_time, test_resume_refreshes_the_heartbeat, test_unpause_refuses_an_overlap, test_malformed_session_answers_in_json_and_keeps_the_file, test_group_writable_data_dir_is_tightened, test_csv_cells_never_start_a_formula, test_interrupted_backup_leaves_no_daily_backup, helper, test_stdin_arguments_stay_off_the_command_line, test_bad_stdin_arguments_are_refused, test_command_line_arguments_still_work, test_refusals_never_echo_a_tag, base, files, test_edit_active_moves_a_running_start_earlier, test_edit_active_keeps_a_paused_session_paused, stale_save, test_stale_form_cannot_undo_a_pause, test_stale_form_cannot_erase_later_work, test_stale_form_cannot_land_on_a_new_session, test_stale_form_refused_after_a_draft_or_company_change, test_stale_review_cannot_drop_later_work, test_stale_review_cannot_confirm_a_new_session, test_review_base_ignores_its_own_draft, test_stale_edit_cannot_overwrite_a_newer_edit, test_a_heartbeat_does_not_make_a_form_stale, test_edit_active_writes_the_draft_with_the_times, test_edit_active_refused_saves_nothing, test_edit_active_keeps_the_shape_of_the_state, test_edit_active_keeps_short_and_empty_segments, test_edit_active_time_ahead_of_now_is_stored_as_now, test_confirm_drops_an_empty_segment, test_a_session_of_empty_segments_stays_refused_at_confirm, test_a_ledger_over_the_bound_is_refused_and_left_alone, test_old_sessions_leave_the_view_figures_alone, test_a_fifo_at_the_ledger_path_is_refused_without_hanging, test_a_dangling_link_at_a_report_name_is_skipped, test_the_answer_is_ascii_whatever_the_text, test_a_save_past_the_bound_is_refused_and_the_session_still_stops, test_a_fifo_at_the_lock_path_is_refused_without_hanging, test_old_sessions_leave_the_month_page_alone]
 
-## worklog.py (2580 lines)
+## worklog.py (2584 lines)
 Worklog data helper: the only writer of the worklog files.
 - const VERSION L47
 - const MIN_SEGMENT_SEC L48
@@ -641,129 +641,129 @@ Worklog data helper: the only writer of the worklog files.
 - def week_monday(d) L167
 - def week_key(d) L171
 - def monday_of_key(key) L176
-- def parse_month_key(key) L184
-- def month_bounds(key) L193
-- def shift_month(y, m, n) L198
-- def parse_day(value, field) L203
-- def cents(x) L213: Money rounded to the cent half up, as Model.js round2 does, so the
-- def session_days(sess) L221: The local days a confirmed session has work on, in order.
-- def overlap_sec(a_start, a_end, b_start, b_end) L235
-- def cycle_first(cycle_day, y, m) L241
-- def cycle_bounds(cycle_day, key) L245: First and last local day of the cycle named by the month it starts in.
-- def cycle_of(cycle_day, d) L253: Key of the cycle holding local date d.
-- def shift_cycle(key, n) L261
-- def number(value, field, low, high) L268
-- def clean_terms(raw) L280: Contract terms from the panel or the file, validated. Raises Refusal
-- def clean_name(value) L317
-- def clean_tag(value, name) L324
-- def clean_cycle_day(value) L333
-- def stored_terms_problem(k) L343: Stored terms must be what clean_terms would write: every key, real
-- def company_problem(c) L363: Why a stored company cannot be used, or "" when it can.
-- def session_problem(s, allow_open) L418: Why a stored session cannot be used, or "" when it can.
-- def config_from(raw) L450: UI preferences from the service. The six v1 terms keys, at the top
-- def terms_from_legacy(legacy) L482
-- def new_company(cid, name, tag, cycle_day, start, terms, now) L494
-- def data_dir() L504
-- class Store L522 [__init__, close, _read_json, _set_aside, _fresh_log, _migrate, _load_log, _load_active, _write, _copy, _backup, save_log, save_active]
-- def company_by_id(store, cid) L739
-- def resolve_company(store, ref, allow_archived) L746: A company named by id, name or tag (case-insensitive). Archived
-- def current_company(store) L763
-- def fallback_company(log, leaving) L767: The company to make current when `leaving` cannot stay current: the
-- def terms_on(company, d) L780: Terms in force on local date d, or None before the first period.
-- def guide_on(company, d) L790
-- def cycle_parts(company, first, last) L795: The cycle cut where the terms change: [(from, to, terms or None)].
-- def cycle_label(cycle_day, first, last, lang) L809
-- def session_counts(store) L824
-- def company_row(store, c, today, counts) L831
-- def companies_sorted(store) L842
-- def seg_bounds(seg, now) L848
-- def worked_sec(segments, now, closed_only) L854
-- def paused_sec(segments, now) L864
-- def clean_segments(raw, now, allow_open, drop_short) L872: Validate a segment list from the editor. Returns a new sorted list.
-- def clean_summary(text) L917
-- def clean_tags(raw) L926
-- def check_no_overlap(store, segments, now, skip_id, include_active) L945
-- def new_id(now) L960
-- def ledger_limit_bytes() L966
-- def all_segments(store, include_active, now, company, since, billed) L974: Closed segments of the confirmed sessions and, when asked, of the live
-- def sec_between(segments, start, end, now) L995
-- def carried(store, company, key, now) L1003: The seconds a cycle bills from the sessions set to it, whenever they
-- def clean_bill_in(value, company, segments) L1020: The key of the cycle a session is billed in, or "" when it is the
-- def set_bill_in(store, session, value) L1034
-- def week_figures(segments, monday, today, target_sec, now) L1042
-- def days_elapsed(first, last, today) L1060
-- def cycle_figures(company, key, segments, today, now, carry) L1068: One company's cycle: owed hours, pace and the parts its terms cut it
-- def money(fig, worked_sec_value, part_worked) L1140: What the cycle bills for `worked_sec_value` seconds. The seconds the
-- def session_row(s, now) L1209
-- def recent_tags(store) L1230
-- def build_view(store, now) L1241
-- def edit_base(active) L1312: Fingerprint of what the session form shows. A save carrying an older one
-- def fingerprint(value) L1321
-- def review_base(active) L1325: Fingerprint of what the review confirms: the session, its times and
-- def session_base(s) L1332: Fingerprint of a saved session as its edit form loaded it.
-- def company_base(c) L1337: Fingerprint of what the company and terms forms show. Waived cycles,
-- def check_base(args, base, what, field) L1343: A form carrying an older fingerprint is refused: the record changed
-- def need_state(store) L1350
-- def close_open(store, at, reason) L1357
-- def cmd_start(store, args, now) L1366
-- def cmd_pause(store, args, now) L1399
-- def cmd_resume(store, args, now) L1409
-- def cmd_unpause(store, args, now) L1427: Count the pause as work: the last segment runs on as if never closed.
-- def cmd_stop(store, args, now) L1441
-- def cmd_back(store, args, now) L1451
-- def set_draft(active, summary, tags) L1460
-- def cmd_draft(store, args, now) L1468
-- def cmd_edit_active(store, args, now) L1473
-- def session_company(store, args, default) L1503: --company for a confirmed session: any active company, or the one the
-- def cmd_confirm(store, args, now) L1514
-- def cmd_discard(store, args, now) L1543: --id: the session a confirmation asked about. Another session active by
-- def cmd_heartbeat(store, args, now) L1552
-- def cmd_recover(store, args, now) L1559: Service start: a running session whose heartbeat is stale, or from
-- def cmd_announce(store, args, now) L1582
-- def find_session(store, sid) L1587
-- def cmd_add(store, args, now) L1594
-- def cmd_update(store, args, now) L1614
-- def cmd_delete(store, args, now) L1630
-- def check_name_free(store, name, skip_id) L1637
-- def cmd_company(store, args, now) L1643
-- def check_currency_cuts(company) L1705: A cycle bills in one currency: a period that changes the currency must
-- def cmd_overage(store, args, now) L1715: The hours over the package in one cycle: waive them, bill them again,
-- def cmd_contract(store, args, now) L1746
-- def sessions_in(store, first, last, now, company) L1779
-- def cmd_sessions(store, args, now, cfg) L1792
-- def month_key_arg(value, company, today) L1803
-- def cmd_month(store, args, now) L1810: The month page: one company's cycle, or a calendar month for all.
-- const TEXT L1900
-- def fmt_duration(sec) L2002
-- def fmt_money(value, lang, currency) L2013: 1.600,00 €: Spanish separators in both report languages, as the
-- def fmt_number(value, lang, digits) L2020
-- def fmt_rate(value, lang) L2024: A VAT rate as given: 21, 7,5, 10,25 (no rounding to whole points).
-- def ordinal(n) L2029
-- def day_label(d, t) L2037
-- def short_day(d, t, year) L2041
-- def span_label(a, b, t) L2046
-- def rounded(sec, rounding_min) L2054
-- def slug(name) L2061
-- def export_rows(sessions, now, rounding_min, period_start, period_end, names, carried) L2065: One row per session, its segments clipped to the period, so a session
-- def row_parts(row, parts, now, carried_part) L2097: A row's (rounded) seconds split over the terms parts by where its
-- def csv_text(value) L2113: A cell a spreadsheet shows as text, never runs as a formula.
-- def write_csv(path, rows) L2119
-- def summary_lines(text) L2130: The summary's lines as written, trimmed, blank lines dropped, joined by
-- def terms_text(terms, t, lang) L2136
-- def cycle_text(cycle_day, t) L2145
-- def table_rows(rows, t, with_company) L2151
-- def month_report(company, fig, rows, cfg, now) L2163: The monthly report of one company as plain parts: title, terms lines,
-- def week_report(company, monday, rows, cfg, now, with_company) L2273
-- def md_escape(text) L2295: Plain text in Markdown: no markup, links, images or raw HTML from the
-- def render_markdown(rep) L2301
-- const HTML_PAGE L2326
-- def render_html(rep) L2364
-- def write_report(out_dir, stem, rep, rows, cfg) L2398: The CSV, Markdown and HTML of one report under one free name: a
-- def cmd_export(store, args, now, cfg) L2421
-- const MUTATING L2468
-- const LOG_WRITERS L2475
-- def parser() L2478
-- def run(argv) L2507
-- const MAX_STDIN L2539
-- def stdin_argv() L2542: `worklog.py --stdin`: the arguments as a JSON list of strings on stdin.
-- def main(argv) L2558
+- def parse_month_key(key) L184: Only the stored form YYYY-MM: keys are compared as text (waived,
+- def month_bounds(key) L197
+- def shift_month(y, m, n) L202
+- def parse_day(value, field) L207
+- def cents(x) L217: Money rounded to the cent half up, as Model.js round2 does, so the
+- def session_days(sess) L225: The local days a confirmed session has work on, in order.
+- def overlap_sec(a_start, a_end, b_start, b_end) L239
+- def cycle_first(cycle_day, y, m) L245
+- def cycle_bounds(cycle_day, key) L249: First and last local day of the cycle named by the month it starts in.
+- def cycle_of(cycle_day, d) L257: Key of the cycle holding local date d.
+- def shift_cycle(key, n) L265
+- def number(value, field, low, high) L272
+- def clean_terms(raw) L284: Contract terms from the panel or the file, validated. Raises Refusal
+- def clean_name(value) L321
+- def clean_tag(value, name) L328
+- def clean_cycle_day(value) L337
+- def stored_terms_problem(k) L347: Stored terms must be what clean_terms would write: every key, real
+- def company_problem(c) L367: Why a stored company cannot be used, or "" when it can.
+- def session_problem(s, allow_open) L422: Why a stored session cannot be used, or "" when it can.
+- def config_from(raw) L454: UI preferences from the service. The six v1 terms keys, at the top
+- def terms_from_legacy(legacy) L486
+- def new_company(cid, name, tag, cycle_day, start, terms, now) L498
+- def data_dir() L508
+- class Store L526 [__init__, close, _read_json, _set_aside, _fresh_log, _migrate, _load_log, _load_active, _write, _copy, _backup, save_log, save_active]
+- def company_by_id(store, cid) L743
+- def resolve_company(store, ref, allow_archived) L750: A company named by id, name or tag (case-insensitive). Archived
+- def current_company(store) L767
+- def fallback_company(log, leaving) L771: The company to make current when `leaving` cannot stay current: the
+- def terms_on(company, d) L784: Terms in force on local date d, or None before the first period.
+- def guide_on(company, d) L794
+- def cycle_parts(company, first, last) L799: The cycle cut where the terms change: [(from, to, terms or None)].
+- def cycle_label(cycle_day, first, last, lang) L813
+- def session_counts(store) L828
+- def company_row(store, c, today, counts) L835
+- def companies_sorted(store) L846
+- def seg_bounds(seg, now) L852
+- def worked_sec(segments, now, closed_only) L858
+- def paused_sec(segments, now) L868
+- def clean_segments(raw, now, allow_open, drop_short) L876: Validate a segment list from the editor. Returns a new sorted list.
+- def clean_summary(text) L921
+- def clean_tags(raw) L930
+- def check_no_overlap(store, segments, now, skip_id, include_active) L949
+- def new_id(now) L964
+- def ledger_limit_bytes() L970
+- def all_segments(store, include_active, now, company, since, billed) L978: Closed segments of the confirmed sessions and, when asked, of the live
+- def sec_between(segments, start, end, now) L999
+- def carried(store, company, key, now) L1007: The seconds a cycle bills from the sessions set to it, whenever they
+- def clean_bill_in(value, company, segments) L1024: The key of the cycle a session is billed in, or "" when it is the
+- def set_bill_in(store, session, value) L1038
+- def week_figures(segments, monday, today, target_sec, now) L1046
+- def days_elapsed(first, last, today) L1064
+- def cycle_figures(company, key, segments, today, now, carry) L1072: One company's cycle: owed hours, pace and the parts its terms cut it
+- def money(fig, worked_sec_value, part_worked) L1144: What the cycle bills for `worked_sec_value` seconds. The seconds the
+- def session_row(s, now) L1213
+- def recent_tags(store) L1234
+- def build_view(store, now) L1245
+- def edit_base(active) L1316: Fingerprint of what the session form shows. A save carrying an older one
+- def fingerprint(value) L1325
+- def review_base(active) L1329: Fingerprint of what the review confirms: the session, its times and
+- def session_base(s) L1336: Fingerprint of a saved session as its edit form loaded it.
+- def company_base(c) L1341: Fingerprint of what the company and terms forms show. Waived cycles,
+- def check_base(args, base, what, field) L1347: A form carrying an older fingerprint is refused: the record changed
+- def need_state(store) L1354
+- def close_open(store, at, reason) L1361
+- def cmd_start(store, args, now) L1370
+- def cmd_pause(store, args, now) L1403
+- def cmd_resume(store, args, now) L1413
+- def cmd_unpause(store, args, now) L1431: Count the pause as work: the last segment runs on as if never closed.
+- def cmd_stop(store, args, now) L1445
+- def cmd_back(store, args, now) L1455
+- def set_draft(active, summary, tags) L1464
+- def cmd_draft(store, args, now) L1472
+- def cmd_edit_active(store, args, now) L1477
+- def session_company(store, args, default) L1507: --company for a confirmed session: any active company, or the one the
+- def cmd_confirm(store, args, now) L1518
+- def cmd_discard(store, args, now) L1547: --id: the session a confirmation asked about. Another session active by
+- def cmd_heartbeat(store, args, now) L1556
+- def cmd_recover(store, args, now) L1563: Service start: a running session whose heartbeat is stale, or from
+- def cmd_announce(store, args, now) L1586
+- def find_session(store, sid) L1591
+- def cmd_add(store, args, now) L1598
+- def cmd_update(store, args, now) L1618
+- def cmd_delete(store, args, now) L1634
+- def check_name_free(store, name, skip_id) L1641
+- def cmd_company(store, args, now) L1647
+- def check_currency_cuts(company) L1709: A cycle bills in one currency: a period that changes the currency must
+- def cmd_overage(store, args, now) L1719: The hours over the package in one cycle: waive them, bill them again,
+- def cmd_contract(store, args, now) L1750
+- def sessions_in(store, first, last, now, company) L1783
+- def cmd_sessions(store, args, now, cfg) L1796
+- def month_key_arg(value, company, today) L1807
+- def cmd_month(store, args, now) L1814: The month page: one company's cycle, or a calendar month for all.
+- const TEXT L1904
+- def fmt_duration(sec) L2006
+- def fmt_money(value, lang, currency) L2017: 1.600,00 €: Spanish separators in both report languages, as the
+- def fmt_number(value, lang, digits) L2024
+- def fmt_rate(value, lang) L2028: A VAT rate as given: 21, 7,5, 10,25 (no rounding to whole points).
+- def ordinal(n) L2033
+- def day_label(d, t) L2041
+- def short_day(d, t, year) L2045
+- def span_label(a, b, t) L2050
+- def rounded(sec, rounding_min) L2058
+- def slug(name) L2065
+- def export_rows(sessions, now, rounding_min, period_start, period_end, names, carried) L2069: One row per session, its segments clipped to the period, so a session
+- def row_parts(row, parts, now, carried_part) L2101: A row's (rounded) seconds split over the terms parts by where its
+- def csv_text(value) L2117: A cell a spreadsheet shows as text, never runs as a formula.
+- def write_csv(path, rows) L2123
+- def summary_lines(text) L2134: The summary's lines as written, trimmed, blank lines dropped, joined by
+- def terms_text(terms, t, lang) L2140
+- def cycle_text(cycle_day, t) L2149
+- def table_rows(rows, t, with_company) L2155
+- def month_report(company, fig, rows, cfg, now) L2167: The monthly report of one company as plain parts: title, terms lines,
+- def week_report(company, monday, rows, cfg, now, with_company) L2277
+- def md_escape(text) L2299: Plain text in Markdown: no markup, links, images or raw HTML from the
+- def render_markdown(rep) L2305
+- const HTML_PAGE L2330
+- def render_html(rep) L2368
+- def write_report(out_dir, stem, rep, rows, cfg) L2402: The CSV, Markdown and HTML of one report under one free name: a
+- def cmd_export(store, args, now, cfg) L2425
+- const MUTATING L2472
+- const LOG_WRITERS L2479
+- def parser() L2482
+- def run(argv) L2511
+- const MAX_STDIN L2543
+- def stdin_argv() L2546: `worklog.py --stdin`: the arguments as a JSON list of strings on stdin.
+- def main(argv) L2562

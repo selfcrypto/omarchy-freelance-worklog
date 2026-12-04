@@ -784,6 +784,54 @@ class Companies(unittest.TestCase):
         self.assertEqual(r["field"], "from")
         self.assertIn("2026-11-21", [k["from"] for k in [c for c in self.log()["companies"] if c["id"] == cid][0]["contracts"]])
 
+    def test_every_accepted_write_leaves_files_readable(self):
+        # A month typed as "2026-1" was once accepted and stored as typed, and
+        # the next call refused the whole ledger. Every write here, accepted or
+        # refused, is followed by a call that must read the files.
+        def write(*args, ok=True, now=NOW):
+            r = self.run_cmd(*args, ok=ok, now=now)
+            self.run_cmd("view", now=now)
+            return r
+
+        for bad in ("2026-1", "02026-10", "2026-010", " 2026-10", "2026-10 ", "+2026-10", "2026-W44", "2026-10-01"):
+            for action in (["waive"], ["bill"], ["rate", "--rate", "50"], ["rate"]):
+                r = write("overage", "--action", *action, "--id", "c_0001", "--month", bad, ok=False)
+                self.assertEqual(r["field"], "month", (bad, action))
+            self.assertEqual(self.run_cmd("month", "--month", bad, "--company", "c_0001", ok=False)["field"], "month", bad)
+            self.assertEqual(self.run_cmd("export", "--month", bad, "--out", self.out, ok=False)["field"], "month", bad)
+        # Nothing was written: the ledger was never created.
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "worklog.json")))
+
+        cid = self.company("Acme", cycle_day=21)
+        write("company", "--action", "rename", "--id", cid, "--name", "Acme Two", "--cycle-day", "15")
+        write("contract", "--action", "set", "--id", cid, "--from", "20261115", "--terms", json.dumps({"billing": "hourly", "standardRate": 40}))
+        self.assertIn("2026-11-15", [k["from"] for k in [c for c in self.log()["companies"] if c["id"] == cid][0]["contracts"]])
+        write("overage", "--action", "waive", "--id", cid, "--month", "2026-10")
+        write("overage", "--action", "rate", "--id", cid, "--month", "2026-09", "--rate", "45")
+        write("overage", "--action", "bill", "--id", cid, "--month", "2026-10")
+        write("company", "--action", "use", "--id", "c_0001")
+        write("start", now="2026-10-27T08:00:00Z")
+        write("announce", now="2026-10-27T08:01:00Z")
+        write("heartbeat", now="2026-10-27T08:05:00Z")
+        write("draft", "--summary", "typed", "--tags", "a", now="2026-10-27T08:06:00Z")
+        write("edit-active", "--summary", "edited", now="2026-10-27T08:07:00Z")
+        write("pause", now="2026-10-27T09:00:00Z")
+        write("unpause", now="2026-10-27T09:10:00Z")
+        write("pause", now="2026-10-27T09:20:00Z")
+        write("resume", now="2026-10-27T09:30:00Z")
+        write("stop", now="2026-10-27T10:00:00Z")
+        write("back", now="2026-10-27T10:01:00Z")
+        write("stop", now="2026-10-27T10:02:00Z")
+        write("confirm", "--summary", "done", now="2026-10-27T10:03:00Z")
+        write("add", "--segments", json.dumps([seg("2026-10-20T07:00:00Z", "2026-10-20T08:00:00Z")]), "--summary", "x", "--bill-in", "2026-11")
+        sid = [s["id"] for s in self.log()["sessions"] if s.get("billIn")][0]
+        write("update", "--id", sid, "--summary", "y", "--bill-in", "2026-1", ok=False)
+        write("update", "--id", sid, "--summary", "y")
+        write("delete", "--id", sid)
+        write("start", now="2026-10-27T11:00:00Z")
+        write("discard", now="2026-10-27T11:05:00Z")
+        write("company", "--action", "archive", "--id", cid)
+
 
 if __name__ == "__main__":
     unittest.main()
