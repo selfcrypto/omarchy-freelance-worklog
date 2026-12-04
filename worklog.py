@@ -1632,7 +1632,10 @@ def cmd_update(store, args, now):
 
 
 def cmd_delete(store, args, now):
+    """--base: the row a delete dialog opened on. A session corrected since
+    (another panel, the command line) is refused, so the correction stays."""
     s = find_session(store, args.id)
+    check_base(args, session_base(s), "session", "segments")
     store.log["sessions"].remove(s)
 
 

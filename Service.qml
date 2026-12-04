@@ -356,7 +356,10 @@ Item {
       .concat(base ? ["--base", String(base)] : []), done)
   }
 
-  function deleteSession(id, done) { run(["delete", "--id", String(id)], done) }
+  // base: the row the delete dialog opened on; a session changed since is refused.
+  function deleteSession(id, done, base) {
+    run(["delete", "--id", String(id)].concat(base ? ["--base", String(base)] : []), done)
+  }
 
   // kind "week" with a key YYYY-Www or "this".
   function sessions(kind, key, done) { run(["sessions", "--" + kind, key || "this"], done) }

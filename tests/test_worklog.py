@@ -703,6 +703,20 @@ class Helper(unittest.TestCase):
         self.run_cmd("update", "--id", row["id"], "--base", fresh["base"], "--tags", "x")
         self.assertEqual(self.log()["sessions"][0]["summary"], "corrected elsewhere")
 
+    def test_stale_delete_cannot_remove_a_newer_edit(self):
+        # A delete dialog opened on the row; the session is corrected elsewhere
+        # before it is confirmed. The correction survives.
+        segs = [{"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T09:00:00Z"}]
+        row = self.run_cmd("add", "--segments", json.dumps(segs), "--summary", "first")["view"]["recent"][0]
+        self.run_cmd("update", "--id", row["id"], "--base", row["base"], "--summary", "corrected elsewhere")
+        before = self.files()
+        r = self.run_cmd("delete", "--id", row["id"], "--base", row["base"], ok=False)
+        self.assertEqual(r["error"], "The session changed elsewhere. Open it again.")
+        self.assertEqual(self.files(), before)
+        fresh = self.run_cmd("view")["view"]["recent"][0]
+        self.run_cmd("delete", "--id", row["id"], "--base", fresh["base"])
+        self.assertEqual(self.log()["sessions"], [])
+
     def test_a_heartbeat_does_not_make_a_form_stale(self):
         self.run_cmd("start", "--boot-id", "b1", now="2026-10-27T09:00:00Z")
         base = self.base("2026-10-27T09:00:00Z")

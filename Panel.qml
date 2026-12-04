@@ -53,6 +53,8 @@ Panel {
   // The live session a discard dialog asked about: the helper refuses the
   // discard when another session is active by the time it is confirmed.
   property string discardId: ""
+  // The base of the session row a delete dialog opened on.
+  property string deleteBase: ""
 
   // History: one week at a time.
   property string historyWeek: "this"
@@ -398,6 +400,7 @@ Panel {
     var r = monthRows[monthCursor]
     if (!r || r.kind !== "session") return
     editingId = r.session.id
+    deleteBase = r.session.base || ""
     returnPage = "month"
     confirmAction = "delete"
     dialog.message = "Delete the session of " + Model.dayLabel(r.date) + " (" + Model.fmtDuration(r.session.workedSec) + ")? This cannot be undone."
@@ -628,6 +631,7 @@ Panel {
       dialog.confirmText = "Discard"
     } else {
       confirmAction = "delete"
+      deleteBase = editingBase
       dialog.message = "Delete this session? This cannot be undone."
       dialog.confirmText = "Delete"
     }
@@ -651,6 +655,7 @@ Panel {
     var s = historyRows[cursor]
     if (!s) return
     editingId = s.id
+    deleteBase = s.base || ""
     returnPage = "history"
     confirmAction = "delete"
     dialog.message = "Delete the session of " + Model.dayLabel(s.date) + " (" + Model.fmtDuration(s.workedSec) + ")? This cannot be undone."
@@ -673,7 +678,10 @@ Panel {
       if (r && !r.ok && String(r.error).indexOf("no-op") !== 0) root.svc.notify("Worklog", r.error)
       root.go("track")
     }, discardId)
-    else if (confirmAction === "delete") svc.deleteSession(editingId, function() { root.go(root.returnPage === "month" ? "month" : "history") })
+    else if (confirmAction === "delete" && editingId !== "") svc.deleteSession(editingId, function(r) {
+      if (r && !r.ok) root.svc.notify("Worklog", r.error)
+      root.go(root.returnPage === "month" ? "month" : "history")
+    }, deleteBase)
     else if (confirmAction === "archive") svc.company("archive", { id: formCompanyId }, back)
     else if (confirmAction === "deleteCompany") svc.company("delete", { id: formCompanyId }, back)
     else if (confirmAction === "deletePeriod") svc.contract("delete", { id: formCompanyId, from: formFrom, base: formBase }, back)

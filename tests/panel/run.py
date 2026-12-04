@@ -12,6 +12,8 @@ Checks:
   it sends the first session's id, and the helper's refusal reaches a toast
 - a review whose session was replaced by another ending one (no idle view in
   between) leaves for Track, and its Discard sends the reviewed session's id
+- the delete dialogs of the edit form, a history row and a month row send the
+  base of the row they opened on, and the helper's refusal reaches a toast
 """
 import json
 import os
@@ -64,6 +66,7 @@ ShellRoot {
     property var week: view.week
     property var month: view.month
     property string currency: "€"
+    property string exportDir: "/tmp/worklog-reports"
     property string currentCompany: view.currentCompany
     property bool severalCompanies: false
     property var prompt: null
@@ -88,6 +91,13 @@ ShellRoot {
         : (id === test.views.endA.active.id ? "reviewed" : (id === test.views.endB.active.id ? "replacement" : "none")))
       done({ ok: false, error: "The session changed. Nothing was discarded.", field: "changed" })
     }
+    function deleteSession(id, done, base) {
+      console.log("PROBE delete", id === test.views.saved.recent[0].id ? "saved" : "other",
+        "base", base === test.views.saved.recent[0].base ? "loaded" : (base ? "other" : "none"))
+      done({ ok: false, error: "The session changed elsewhere. Open it again.", field: "segments" })
+    }
+    function sessions(kind, key, done) { done({ ok: true, sessions: test.views.history }) }
+    function monthData(key, company, done) { done({ ok: true, month: test.views.month }) }
     function notify(title, body) { console.log("PROBE notify", body) }
   }
   QtObject {
@@ -146,7 +156,21 @@ ShellRoot {
         console.log("PROBE replaced review", panel.page)
         panel.askDestroy(); panel.runConfirmed(); console.log("PROBE after", panel.page)
         // A dialog with no session id sends no discard at all.
-        panel.confirmAction = "discard"; panel.discardId = ""; panel.runConfirmed(); Qt.quit()
+        panel.confirmAction = "discard"; panel.discardId = ""; panel.runConfirmed()
+      }
+      // Each delete dialog (edit form, history row, month row) sends the base
+      // of the row it opened on, so a session corrected since is refused.
+      if (step === 16) {
+        svc.view = test.views.saved; panel.editSession(svc.view.recent[0])
+        panel.askDestroy(); panel.runConfirmed()
+      }
+      if (step === 17) { console.log("PROBE after", panel.page); panel.cursor = 0; panel.askDeleteRow(); panel.runConfirmed() }
+      if (step === 18) { console.log("PROBE after", panel.page); panel.openMonth("this", svc.currentCompany) }
+      if (step === 19) {
+        panel.monthCursor = panel.monthRows.findIndex(function(r) { return r.kind === "session" })
+        panel.askDeleteMonthRow(); panel.runConfirmed()
+      }
+      if (step === 20) { console.log("PROBE after", panel.page); Qt.quit()
       }
     }
   }
@@ -161,13 +185,13 @@ def main():
         env = dict(os.environ, WORKLOG_DATA_DIR=str(p / "data"), WORKLOG_TZ="Europe/Madrid",
                    QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR=str(p / "runtime"))
 
-        def helper(at, *args):
+        def helper(at, *args, key="view"):
             env["WORKLOG_NOW"] = "2026-11-25T" + at + ":00Z"
             out = subprocess.run([sys.executable, "-I", str(REPO / "worklog.py"), "--stdin"],
                                  input=json.dumps(list(args)), env=env, capture_output=True, text=True, check=True)
             r = json.loads(out.stdout)
             assert r["ok"], r
-            return r["view"]
+            return r[key]
 
         views = {"start": helper("08:00", "view")}
         helper("09:00", "start")
@@ -177,6 +201,9 @@ def main():
         helper("11:00", "resume")
         views["ended"] = helper("12:00", "stop")
         views["saved"] = helper("12:01", "confirm", "--summary", "Original")
+        # The history and month pages as their delete dialogs see the saved row.
+        views["history"] = helper("12:01", "sessions", "--week", "this", key="sessions")
+        views["month"] = helper("12:01", "month", "--month", "this", "--company", views["saved"]["currentCompany"], key="month")
         views["corrected"] = helper("12:02", "update", "--id", views["saved"]["recent"][0]["id"], "--summary", "Corrected elsewhere")
         # A discard dialog opens on the first; elsewhere it ends and another starts.
         views["first"] = helper("12:10", "start")
@@ -223,7 +250,10 @@ def main():
             "after track",
             "notify The session changed. Nothing was discarded.",
         ]
-        if probe != want or r.returncode != 0:
+        for page in ("history", "history", "month"):
+            want += ["delete saved base loaded", "notify The session changed elsewhere. Open it again.", "after " + page]
+        errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
+        if probe != want or errors or r.returncode != 0:
             print(r.stdout)
             print("got ", probe)
             print("want", want)
