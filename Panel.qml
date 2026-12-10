@@ -58,6 +58,9 @@ Panel {
   property string discardId: ""
   // The base of the session row a delete dialog opened on.
   property string deleteBase: ""
+  // The record a reopen dialog asked about (view.reopenable when it opened).
+  property string reopenId: ""
+  property string reopenBase: ""
 
   // History: one week at a time.
   property string historyWeek: "this"
@@ -137,9 +140,14 @@ Panel {
     if (page === "away") return []
     var live = sessionState === "running" || sessionState === "paused"
     return [{ key: "space", text: sessionState === "running" ? "pause" : (sessionState === "paused" ? "resume" : (sessionState === "ending" ? "review" : "start")) }]
+      .concat(canReopen ? [{ key: "r", text: "reopen" }] : [])
       .concat(live ? [{ key: "enter", text: "edit" }, { key: "e", text: "end" }] : []).concat([{ key: "n", text: "add time" }, { key: "m", text: "month" }, { key: "h", text: "history" }])
       .concat(several ? [{ key: "c", text: "company" }] : [])
   }
+
+  readonly property bool canReopen: ready && sessionState === "idle" && !!view && !!view.reopenable
+  // The record a running continuation adds to (view.active.continues), or null.
+  readonly property var continues: view && view.active && view.active.continues ? view.active.continues : null
 
   // Track page: the activity chart shows this week ("week") or 8 weeks ("weeks").
   property string activityRange: "week"
@@ -168,7 +176,9 @@ Panel {
       reviewBase = view.active.reviewBase || ""
       reviewId = view.active.id || ""
       reviewDraft = JSON.stringify(view.active.draft)
-      editor.load(Model.rowsFromSegments(view.active.segments), view.active.draft.summary, view.active.draft.tags, view.active.company || svc.currentCompany)
+      // A continuation keeps the cycle its record is billed in.
+      editor.load(Model.rowsFromSegments(view.active.segments), view.active.draft.summary, view.active.draft.tags, view.active.company || svc.currentCompany,
+        view.active.continues ? view.active.continues.billIn : "")
       if (again && sent) editor.loadDraft(sent.summary, sent.tags)
       Qt.callLater(editor.focusSummary)
       return
@@ -746,6 +756,30 @@ Panel {
     dialog.opened = true
   }
 
+  // Continue the session that ended last. The press sends the record it
+  // showed; one that ended more than 3 hours ago asks first, and the dialog
+  // sends the record it opened on.
+  function askReopen() {
+    if (!canReopen) return
+    var r = view.reopenable
+    if (!r.ask) { sendReopen(r.id, r.base, false); return }
+    confirmAction = "reopen"
+    reopenId = r.id
+    reopenBase = r.base
+    dialog.message = Model.reopenQuestion(r, nowMs)
+    dialog.confirmText = "Reopen"
+    dialog.selectedIndex = 0
+    dialog.opened = true
+  }
+
+  function sendReopen(id, base, confirmed) {
+    svc.reopen(id, base, confirmed, function(r) {
+      // Past 3 hours by the time it arrived: read the view again and ask.
+      if (r && !r.ok && r.field === "confirm" && !confirmed) { root.svc.run(["view"], function() { root.askReopen() }); return }
+      if (r && !r.ok && String(r.error).indexOf("no-op") !== 0 && String(r.error).indexOf("busy") !== 0) root.svc.notify("Worklog", r.error)
+    })
+  }
+
   function runConfirmed() {
     dialog.opened = false
     var back = function(r) {
@@ -764,6 +798,7 @@ Panel {
       if (r && !r.ok) root.svc.notify("Worklog", r.error)
       root.go(root.returnPage === "month" ? "month" : "history")
     }, deleteBase)
+    else if (confirmAction === "reopen" && reopenId !== "") sendReopen(reopenId, reopenBase, true)
     else if (confirmAction === "archive") svc.company("archive", { id: formCompanyId }, back)
     else if (confirmAction === "deleteCompany") svc.company("delete", { id: formCompanyId }, back)
     else if (confirmAction === "deletePeriod") svc.contract("delete", { id: formCompanyId, from: formFrom, base: formBase }, back)
@@ -1686,6 +1721,7 @@ Panel {
         else if (event.text === "e") root.svc.stop()
         else if (event.text === "d") root.askDiscard()
         else if (event.text === "n") root.newEntry()
+        else if (event.text === "r" && root.canReopen) root.askReopen()
         else if (event.text === "h") root.go("history")
         else if (event.text === "m") root.openMonth("this", root.svc.currentCompany)
         else if (event.text === "c" && root.several) root.cycleCompany(1)
@@ -1886,7 +1922,8 @@ Panel {
               Text {
                 visible: root.sessionState === "running" || root.sessionState === "paused"
                 text: {
-                  var s = root.svc.sessionSec
+                  // A continuation shows its record's time plus the new time.
+                  var s = root.svc.sessionSec + (root.continues ? root.continues.workedSec : 0)
                   return Model.fmtClock(s) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
                 }
                 textFormat: Text.PlainText
@@ -1939,6 +1976,17 @@ Panel {
                   fontFamily: root.fontFamily
                   tooltipText: "e"
                   onClicked: root.svc.stop()
+                }
+
+                Button {
+                  visible: root.canReopen
+                  text: Model.reopenLabel(root.view ? root.view.reopenable : null, root.nowMs)
+                  iconText: "󰑐"
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                  tooltipText: root.canReopen ? "r: continue the session that ended " + Model.whenShort(root.view.reopenable.end, root.nowMs) : ""
+                  onClicked: root.askReopen()
                 }
 
                 Item { Layout.fillWidth: true }
@@ -3234,6 +3282,17 @@ Panel {
 
 
           // ---------------------------------------------------- review / editor
+
+          Text {
+            visible: root.page === "review" && root.continues !== null
+            width: parent.width
+            text: Model.continuesLine(root.continues, root.nowMs)
+            textFormat: Text.PlainText
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideRight
+          }
 
           SessionEditor {
             id: editor

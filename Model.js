@@ -856,8 +856,45 @@ function firstLine(s) {
   return t
 }
 
+// When a session ended, as short as the day allows: "11:40" today,
+// "Mon 18:20" within the week before, "26 Oct 18:20" earlier.
+function whenShort(iso, nowMs) {
+  var ms = parseIso(iso)
+  if (isNaN(ms)) return ""
+  var key = localDateKey(ms)
+  var today = localDateKey(nowMs)
+  if (key === today) return localHM(iso)
+  if (key >= addDays(today, -6)) return shortDay(key) + " " + localHM(iso)
+  return dayMonth(key) + " " + localHM(iso)
+}
+
+// The live card's button for view.reopenable: the hour when it ended today,
+// else the day alone, so the button fits beside Start and Add time.
+function reopenLabel(r, nowMs) {
+  if (!r) return ""
+  var when = whenShort(r.end, nowMs)
+  return "Reopen " + (when.indexOf(" ") < 0 ? when : when.slice(0, when.lastIndexOf(" ")))
+}
+
+// The question before reopening a session that ended hours ago.
+function reopenQuestion(r, nowMs) {
+  if (!r) return ""
+  var today = localDateKey(parseIso(r.end)) === localDateKey(nowMs)
+  return "Reopen the session that ended " + (today ? "at " : "") + whenShort(r.end, nowMs) + "? The time since then stays as a pause."
+}
+
+// The review of a reopened session: the record its new time is added to.
+function continuesLine(c, nowMs) {
+  if (!c) return ""
+  return "Adds to the session of " + whenShort(c.start, nowMs) + ", " + fmtDuration(c.workedSec) + " so far"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
+    whenShort: whenShort,
+    reopenLabel: reopenLabel,
+    reopenQuestion: reopenQuestion,
+    continuesLine: continuesLine,
     billChoices: billChoices,
     carriedLine: carriedLine,
     fmtDuration: fmtDuration,

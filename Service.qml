@@ -227,6 +227,18 @@ Item {
     return "ok"
   }
 
+  // Continue the session that ended last: a new running session whose time is
+  // merged into that record at confirm. id and base: the record the panel
+  // offered (view.reopenable); one changed or replaced since is refused (field
+  // "changed"). confirmed: the panel asked first, for a session that ended
+  // more than 3 hours ago; without it the helper refuses one (field "confirm").
+  function reopen(id, base, confirmed, done) {
+    if (sessionState !== "idle") return "no-op: " + sessionState
+    run(["reopen", "--boot-id", bootId].concat(id ? ["--id", String(id)] : []).concat(base ? ["--base", String(base)] : [])
+      .concat(confirmed ? ["--confirmed"] : []), done)
+    return "ok"
+  }
+
   // The form's save on a live session: times, draft and company in one write.
   // base: the session's editBase when the form opened; a changed session is refused.
   function editActive(base, segments, summary, tags, company, done) {
@@ -632,6 +644,15 @@ Item {
       if (root.sessionState === "idle") return "no-op: idle"
       root.discard(null)
       return "ok"
+    }
+    // The session that ended last, unasked: one that ended more than 3 hours
+    // ago is left to the panel, which asks first.
+    function reopen(): string {
+      return root.reopen("", "", false, function(r) {
+        if (r.ok) return
+        if (r.field === "confirm") root.notify("Worklog: not reopened", "It ended more than 3 hours ago. Reopen it from the panel")
+        else if (String(r.error).indexOf("no-op") !== 0 && String(r.error).indexOf("busy") !== 0) root.notify("Worklog: not reopened", r.error)
+      })
     }
     function startFor(company: string): string { return root.startFor(company) }
     function useCompany(company: string): string { root.useCompany(company, null); return "ok" }

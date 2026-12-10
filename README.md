@@ -4,6 +4,7 @@ Omarchy bar plugin for freelance hours: one client or several, packages or hourl
 
 - Start, pause and resume from the pill or the panel; the session pauses itself on lock, idle and suspend and asks what to do when you are back.
 - Ending a session opens a review: what you did, tags, the company, the times (editable), confirm.
+- Reopen the session that ended last and keep working on it: the new time is added to it at confirm, and the time in between stays as a pause.
 - Add time you did not track, including a session that is still running ("11:00-16:00, 17:00-now").
 - Companies with contract terms that change from any date: a monthly package (hours, fee, VAT, standard rate, extra hour rate) or hourly billing. A change in the middle of a cycle is prorated by days.
 - Billing cycles per company: the calendar month, or a month from any day (the 15th to the 14th).
@@ -32,7 +33,7 @@ Run in a terminal, `plugin add` asks whether to enable it and in which bar secti
 | Pill, left click | Panel |
 | Pill, right click | Start, pause, resume |
 | Pill, middle click | End the session |
-| Panel | `space` start/pause, `enter` edit the session (running or paused), `e` end, `d` discard, `n` add time, `m` month, `h` history, `a` activity week or 8 weeks, `c` next company, `C` (or the gear) companies and terms, `esc` close |
+| Panel | `space` start/pause, `enter` edit the session (running or paused), `e` end, `d` discard, `r` reopen the last session, `n` add time, `m` month, `h` history, `a` activity week or 8 weeks, `c` next company, `C` (or the gear) companies and terms, `esc` close |
 | Text fields | Drag, Shift+arrows or a double click select; Ctrl+C, Ctrl+X, Ctrl+V (and Omarchy's Super+C/X/V) copy, cut and paste; Ctrl+arrows move by word |
 
 Hyprland keys, in `~/.config/hypr/bindings.lua`:
@@ -41,6 +42,8 @@ Hyprland keys, in `~/.config/hypr/bindings.lua`:
 o.bind("SUPER + ALT + W", "Worklog start/pause", "omarchy-shell worklog toggle")
 o.bind("SUPER + ALT + SHIFT + W", "Worklog end session", "omarchy-shell worklog stop")
 ```
+
+`omarchy-shell worklog reopen` continues the session that ended last. A session that ended more than 3 hours ago is reopened from the panel, which asks first.
 
 Companies and their terms: the companies page (the gear, or `C`). The first run creates one company, "Company" (40 h a month for 2.000 + VAT 21 %, 50 an hour); rename it and set its billing cycle and terms there. Terms start on a date, so past months keep the terms they had.
 

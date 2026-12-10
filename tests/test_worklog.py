@@ -1006,5 +1006,189 @@ class Helper(unittest.TestCase):
         older = self.run_cmd("month", "--month", "2025-03", "--company", "all")["month"]
         self.assertEqual(sum(d["workedSec"] for d in older["days"]), 4 * 3600)
 
+    # -------------------------------------------------------------- reopen
+
+    def ended_session(self):
+        """A confirmed session, 08:00 to 10:00 UTC, the newest in the ledger."""
+        self.run_cmd("start", now="2026-10-27T08:00:00Z")
+        self.run_cmd("stop", now="2026-10-27T10:00:00Z")
+        self.run_cmd("confirm", "--summary", "first part", "--tags", "a", now="2026-10-27T10:01:00Z")
+        return self.log()["sessions"][0]
+
+    def test_reopen_starts_a_new_session_and_leaves_the_record(self):
+        rec = self.ended_session()
+        before = self.files()[0]
+        offer = self.run_cmd("view", now="2026-10-27T10:30:00Z")["view"]["reopenable"]
+        self.assertEqual((offer["id"], offer["end"], offer["ask"]), (rec["id"], "2026-10-27T10:00:00Z", False))
+        v = self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], "--boot-id", "b1", now="2026-10-27T10:30:00Z")["view"]
+        self.assertEqual(v["state"], "running")
+        self.assertIsNone(v["reopenable"])
+        a = self.active()
+        self.assertNotEqual(a["session"]["id"], rec["id"])
+        self.assertEqual(a["continues"], rec["id"])
+        self.assertEqual(a["session"]["segments"], [{"start": "2026-10-27T10:30:00Z", "end": None}])
+        self.assertEqual((a["draft"]["summary"], a["draft"]["tags"], a["bootId"]), ("first part", ["a"], "b1"))
+        self.assertEqual(v["active"]["continues"], {"id": rec["id"], "billIn": "", "workedSec": 7200, "start": "2026-10-27T08:00:00Z"})
+        self.assertEqual(self.files()[0], before)
+
+    def test_reopen_refused_unless_idle(self):
+        self.assertEqual(self.run_cmd("reopen", ok=False)["error"], "no session to reopen")
+        self.ended_session()
+        self.run_cmd("start", now="2026-10-27T11:00:00Z")
+        before = self.files()
+        self.assertEqual(self.run_cmd("reopen", now="2026-10-27T11:10:00Z", ok=False)["error"], "no-op: running")
+        self.run_cmd("pause", now="2026-10-27T11:20:00Z")
+        self.assertEqual(self.run_cmd("reopen", now="2026-10-27T11:30:00Z", ok=False)["error"], "no-op: paused")
+        self.run_cmd("stop", now="2026-10-27T11:40:00Z")
+        self.assertEqual(self.run_cmd("reopen", now="2026-10-27T11:50:00Z", ok=False)["error"], "no-op: ending")
+        self.assertIsNone(self.run_cmd("view", now="2026-10-27T11:50:00Z")["view"]["reopenable"])
+        self.assertEqual(self.files()[0], before[0])
+
+    def test_reopen_takes_the_session_that_ended_last(self):
+        # A starts first and ends last; the ledger sorts it before B.
+        a = [{"start": "2026-10-27T06:00:00Z", "end": "2026-10-27T07:00:00Z"},
+             {"start": "2026-10-27T11:00:00Z", "end": "2026-10-27T12:00:00Z"}]
+        self.run_cmd("add", "--segments", json.dumps(a), "--summary", "A")
+        b = [{"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T09:00:00Z"}]
+        self.run_cmd("add", "--segments", json.dumps(b), "--summary", "B")
+        self.assertEqual([s["summary"] for s in self.log()["sessions"]], ["A", "B"])
+        a_id = self.log()["sessions"][0]["id"]
+        self.assertEqual(self.run_cmd("view", now="2026-10-27T12:30:00Z")["view"]["reopenable"]["id"], a_id)
+        self.run_cmd("reopen", now="2026-10-27T12:30:00Z")
+        self.assertEqual(self.active()["continues"], a_id)
+
+    def test_stale_reopen_refused(self):
+        rec = self.ended_session()
+        offer = self.run_cmd("view", now="2026-10-27T10:30:00Z")["view"]["reopenable"]
+        before = self.files()
+        r = self.run_cmd("reopen", "--id", "s_other", "--base", offer["base"], now="2026-10-27T10:30:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("changed", "The last session changed. Nothing was reopened."))
+        self.run_cmd("update", "--id", rec["id"], "--summary", "corrected", now="2026-10-27T10:31:00Z")
+        before = self.files()
+        r = self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], now="2026-10-27T10:32:00Z", ok=False)
+        self.assertEqual(r["field"], "changed")
+        # A newer session ended elsewhere: the offer's id is no longer the newest.
+        later = [{"start": "2026-10-27T10:10:00Z", "end": "2026-10-27T10:20:00Z"}]
+        self.run_cmd("add", "--segments", json.dumps(later), "--summary", "later", now="2026-10-27T10:33:00Z")
+        fresh = self.run_cmd("view", now="2026-10-27T10:34:00Z")["view"]["reopenable"]
+        before = self.files()
+        r = self.run_cmd("reopen", "--id", rec["id"], "--base", fresh["base"], now="2026-10-27T10:34:00Z", ok=False)
+        self.assertEqual(r["field"], "changed")
+        self.assertEqual(self.files(), before)
+
+    def test_reopen_past_three_hours_asks_first(self):
+        self.ended_session()
+        offer = self.run_cmd("view", now="2026-10-27T13:01:00Z")["view"]["reopenable"]
+        self.assertTrue(offer["ask"])
+        self.assertFalse(self.run_cmd("view", now="2026-10-27T12:59:00Z")["view"]["reopenable"]["ask"])
+        before = self.files()
+        r = self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], now="2026-10-27T13:01:00Z", ok=False)
+        self.assertEqual(r["field"], "confirm")
+        self.assertEqual(self.files(), before)
+        self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], "--confirmed", now="2026-10-27T13:01:00Z")
+        self.assertEqual(self.active()["continues"], offer["id"])
+
+    def test_confirm_merges_the_new_time_into_the_record(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:30:00Z")
+        v = self.run_cmd("confirm", "--summary", "both parts", "--tags", "a,b", now="2026-10-27T11:31:00Z")["view"]
+        self.assertFalse(self.has_active())
+        log = self.log()["sessions"]
+        self.assertEqual(len(log), 1)
+        s = log[0]
+        self.assertEqual(s["id"], rec["id"])
+        self.assertEqual(s["segments"], [
+            {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T10:00:00Z", "endReason": "manual"},
+            {"start": "2026-10-27T10:30:00Z", "end": "2026-10-27T11:30:00Z", "endReason": "stop"}])
+        self.assertEqual((s["summary"], s["tags"]), ("both parts", ["a", "b"]))
+        self.assertEqual((s["createdAt"], s["updatedAt"]), (rec["createdAt"], "2026-10-27T11:31:00Z"))
+        self.assertEqual((v["recent"][0]["workedSec"], v["recent"][0]["pausedSec"]), (3 * 3600, 1800))
+        self.assertEqual(v["today"]["workedSec"], 3 * 3600)
+
+    def test_totals_during_a_continuation_count_the_record_once(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        v = self.run_cmd("pause", now="2026-10-27T11:00:00Z")["view"]
+        self.assertEqual(v["active"]["closedSec"], 1800)
+        self.assertEqual(v["week"]["workedSec"], 2.5 * 3600)
+        self.assertEqual(v["month"]["workedSec"], 2.5 * 3600)
+        self.assertEqual(v["today"]["workedSec"], 2.5 * 3600)
+        self.assertEqual(v["trend"][-1]["workedSec"], 2.5 * 3600)
+
+    def test_discard_of_a_continuation_leaves_the_record_as_it_was(self):
+        self.ended_session()
+        before = self.files()[0]
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("discard", now="2026-10-27T11:01:00Z")
+        self.assertEqual(self.files(), [before, None])
+
+    def test_continuation_of_a_deleted_record_confirms_as_a_new_one(self):
+        rec = self.ended_session()
+        sid = self.run_cmd("reopen", now="2026-10-27T10:30:00Z")["view"]["active"]["id"]
+        self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T10:40:00Z")
+        self.assertIsNone(self.run_cmd("view", now="2026-10-27T10:41:00Z")["view"]["active"]["continues"])
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        log = self.log()["sessions"]
+        self.assertEqual([(s["id"], s["summary"], len(s["segments"])) for s in log], [(sid, "first part", 1)])
+
+    def test_merged_confirm_retried_after_a_cut_does_not_merge_twice(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        path = os.path.join(self.dir, "active.json")
+        with open(path) as f:
+            saved_active = f.read()
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        merged = self.files()[0]
+        # The cut: the ledger was written, active.json was not removed.
+        with open(path, "w") as f:
+            f.write(saved_active)
+        self.run_cmd("confirm", now="2026-10-27T11:02:00Z")
+        self.assertEqual(self.files(), [merged, None])
+        # Service start finds the same cut: recover drops it, nothing kept running.
+        with open(path, "w") as f:
+            f.write(saved_active)
+        r = self.run_cmd("recover", "--boot-id", "b2", now="2026-10-27T11:03:00Z")
+        self.assertEqual((r["view"]["state"], r["recovery"]["reason"]), ("idle", "already-confirmed"))
+        self.assertEqual(self.files(), [merged, None])
+
+    def test_continues_survives_the_live_commands(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        sid = self.active()["session"]["id"]
+        self.run_cmd("pause", "--reason", "idle", now="2026-10-27T10:40:00Z")
+        self.run_cmd("unpause", now="2026-10-27T10:45:00Z")
+        self.run_cmd("pause", now="2026-10-27T10:50:00Z")
+        self.run_cmd("resume", now="2026-10-27T10:55:00Z")
+        base = self.run_cmd("view", now="2026-10-27T11:00:00Z")["view"]["active"]["editBase"]
+        segs = [{"start": "2026-10-27T10:20:00Z", "end": "2026-10-27T10:50:00Z"}, {"start": "2026-10-27T10:55:00Z", "end": None}]
+        self.run_cmd("edit-active", "--base", base, "--segments", json.dumps(segs), "--summary", "edited", now="2026-10-27T11:00:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:10:00Z")
+        self.run_cmd("draft", "--id", sid, "--summary", "drafted", now="2026-10-27T11:11:00Z")
+        self.run_cmd("back", "--id", sid, now="2026-10-27T11:12:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:13:00Z")
+        self.assertEqual(self.active()["continues"], rec["id"])
+        self.run_cmd("confirm", now="2026-10-27T11:14:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["id"], s["summary"], len(s["segments"])), (rec["id"], "drafted", 3))
+
+    def test_merged_confirm_still_refuses_an_overlap(self):
+        x = [{"start": "2026-10-27T06:00:00Z", "end": "2026-10-27T07:00:00Z"}]
+        self.run_cmd("add", "--segments", json.dumps(x), "--summary", "earlier")
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        before = self.files()
+        onto_other = [{"start": "2026-10-27T06:30:00Z", "end": "2026-10-27T06:50:00Z"}]
+        r = self.run_cmd("confirm", "--segments", json.dumps(onto_other), now="2026-10-27T11:01:00Z", ok=False)
+        self.assertIn("overlaps", r["error"])
+        onto_record = [{"start": "2026-10-27T09:30:00Z", "end": "2026-10-27T10:45:00Z"}]
+        r = self.run_cmd("confirm", "--segments", json.dumps(onto_record), now="2026-10-27T11:01:00Z", ok=False)
+        self.assertIn("overlap", r["error"])
+        self.assertEqual(self.files(), before)
+
 if __name__ == "__main__":
     unittest.main()

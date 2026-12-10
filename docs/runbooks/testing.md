@@ -4,12 +4,12 @@
 
 ```bash
 cd ~/Work/omarchy-freelance-worklog
-python3 -m unittest discover -s tests      # helper, 124 tests, ~65 s
-node --test tests/                         # Model.js, 42 tests (sets TZ=Europe/Madrid itself)
+python3 -m unittest discover -s tests      # helper, 138 tests, ~85 s
+node --test tests/                         # Model.js, 43 tests (sets TZ=Europe/Madrid itself)
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input tests/qml   # KeyField, TimeField: 33 tests
 bash tests/paste/run.sh                    # KeyField clipboard: UTF-8 text type, paste stopped early, 4096 bytes kept, copy on stdin, failed cut keeps the text, a late paste dropped after a form reload, an edit or a closed form, paste and copy settled when they cannot start (fakes in bin/, runs qs)
 bash tests/helper/run.sh                   # HelperRunner: failed start, deadline and drain, bounded queue, merged calls, output cap (runs qs)
-python3 tests/panel/run.py                # Panel forms across a close: kept as typed, focus back, a moved-on review reloaded, saves carry their base, a discard carries its session id, a replaced review leaves and discards only its own session, deletes carry the row's base, the review's autosave and Back carry its session id, text typed before Esc is sent and shown again, a kept review takes a newer draft, away answers carry their session and pause (real Service.qml, helper calls intercepted), a failed away answer keeps its prompt and announces nothing, a panel whose queued draft merged with the other panel's takes the newer text on reopen (real Panel.qml on the real Service.qml) (runs qs offscreen)
+python3 tests/panel/run.py                # Panel forms across a close: kept as typed, focus back, a moved-on review reloaded, saves carry their base, a discard carries its session id, a replaced review leaves and discards only its own session, deletes carry the row's base, the review's autosave and Back carry its session id, text typed before Esc is sent and shown again, a kept review takes a newer draft, away answers carry their session and pause (real Service.qml, helper calls intercepted), a failed away answer keeps its prompt and announces nothing, a panel whose queued draft merged with the other panel's takes the newer text on reopen (real Panel.qml on the real Service.qml), Reopen and its 3 hour dialog send the record they showed (runs qs offscreen)
 bash tests/render/run.sh [png dir]         # session form (confirmed and running session) and chart at 280/400 px, dark and light: nothing spills, a bar has one tone, the live form keeps its running row (runs qs, magick)
 ```
 

@@ -863,5 +863,35 @@ class Companies(unittest.TestCase):
                 self.assertEqual(self.run_cmd("view", ok=False)["field"], "data", (bad, where))
 
 
+    def test_reopen_keeps_the_billed_cycle(self):
+        self.carry("2026-10-27T08:00:00Z", "2026-10-27T10:00:00Z", "2026-11")
+        rec = self.log()["sessions"][0]
+        v = self.run_cmd("reopen", now="2026-10-27T10:30:00Z")["view"]
+        self.assertEqual(v["active"]["continues"]["billIn"], "2026-11")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["id"], s["billIn"], len(s["segments"])), (rec["id"], "2026-11", 2))
+        # The review can move it back to the cycle of its dates.
+        self.run_cmd("reopen", now="2026-10-27T11:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T12:00:00Z")
+        self.run_cmd("confirm", "--bill-in", "", now="2026-10-27T12:01:00Z")
+        self.assertNotIn("billIn", self.log()["sessions"][0])
+
+    def test_reopen_refused_for_an_archived_company(self):
+        b = self.company("Beta Labs")
+        self.add([seg("2026-10-27T08:00:00Z", "2026-10-27T09:00:00Z")], company=b)
+        self.run_cmd("company", "--action", "use", "--id", "c_0001")
+        self.run_cmd("company", "--action", "archive", "--id", b)
+        self.assertIsNone(self.run_cmd("view", now="2026-10-27T09:30:00Z")["view"]["reopenable"])
+        r = self.run_cmd("reopen", now="2026-10-27T09:30:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("company", "the company is archived"))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "active.json")))
+        # Back in use: the continuation runs for the record's company.
+        self.run_cmd("company", "--action", "unarchive", "--id", b)
+        v = self.run_cmd("reopen", now="2026-10-27T09:30:00Z")["view"]
+        self.assertEqual((v["active"]["company"], v["currentCompany"]), (b, b))
+
+
 if __name__ == "__main__":
     unittest.main()

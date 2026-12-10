@@ -1287,13 +1287,26 @@ def build_view(store, now):
             "lastEnd": segments[-1].get("end") if segments else None,
             "pause": pause_id(a),
             "source": a["session"].get("source", "timer"),
+            "continues": None,
         }
+        record = find_continued(store)
+        if record is not None:
+            active["continues"] = {"id": record["id"], "billIn": record.get("billIn", ""),
+                                   "workedSec": worked_sec(record["segments"], now),
+                                   "start": record["segments"][0]["start"]}
+    target = reopen_target(store, now)
+    reopenable = None
+    if target is not None:
+        ended = last_end(target)
+        reopenable = {"id": target["id"], "base": session_base(target), "end": iso(ended),
+                      "ask": (now - ended).total_seconds() > REOPEN_ASK_SEC}
     return {
         "now": iso(now),
         "state": store.active["state"] if store.active else "idle",
         "pauseReason": store.active.get("pauseReason", "") if store.active else "",
         "announced": store.active.get("announced", True) if store.active else True,
         "active": active,
+        "reopenable": reopenable,
         "currentCompany": cid,
         "companies": [company_row(store, c, today, counts) for c in companies_sorted(store)],
         "today": {
@@ -1447,6 +1460,88 @@ def cmd_start(store, args, now):
     store.log["currentCompany"] = company["id"]
 
 
+REOPEN_ASK_SEC = 3 * 3600   # a session that ended longer ago asks before it is reopened
+REOPEN_CHANGED = "The last session changed. Nothing was reopened."
+
+
+def last_end(s):
+    return parse_iso(s["segments"][-1]["end"])
+
+
+def newest_session(store):
+    """The session whose work ended last, across companies. Never the last
+    array element: the ledger is kept sorted by first start."""
+    return max(store.log["sessions"], key=last_end, default=None)
+
+
+def reopen_target(store, now):
+    """The session Reopen would continue, or None: idle, a session ended in the
+    past, and its company not archived."""
+    if store.active:
+        return None
+    s = newest_session(store)
+    if s is None or last_end(s) > now:
+        return None
+    company = company_by_id(store, s.get("company"))
+    if company is None or company.get("archived"):
+        return None
+    return s
+
+
+def continues_id(active):
+    """The id of the confirmed session a running continuation adds to, or None."""
+    value = (active or {}).get("continues")
+    return value if isinstance(value, str) and value else None
+
+
+def cmd_reopen(store, args, now):
+    """Continue the session that ended last: a new running session that holds
+    only the new time and points at the record (`continues`). The record stays
+    in the ledger as it is until confirm merges the new time into it."""
+    need_state(store, "idle")
+    s = newest_session(store)
+    if s is None:
+        raise Refusal("no session to reopen", "state")
+    if (args.id is not None and args.id != s["id"]) or (args.base is not None and args.base != session_base(s)):
+        raise Refusal(REOPEN_CHANGED, "changed")
+    if last_end(s) > now:
+        raise Refusal("the last session ends in the future", "segments")
+    company = company_by_id(store, s.get("company"))
+    if company is None or company.get("archived"):
+        raise Refusal("the company is archived", "company")
+    if not args.confirmed and (now - last_end(s)).total_seconds() > REOPEN_ASK_SEC:
+        raise Refusal("the last session ended more than 3 hours ago; confirm to reopen it", "confirm")
+    segments = [{"start": iso(now), "end": None}]
+    store.active = {"version": VERSION, "state": "running",
+                    "session": {"id": new_id(now), "company": company["id"], "segments": []}}
+    check_no_overlap(store, segments, now, skip_id=store.active["session"]["id"])
+    store.active["session"]["segments"] = segments
+    store.active["session"]["source"] = "timer"
+    store.active.update({
+        "draft": {"summary": s.get("summary", "")[:MAX_SUMMARY], "tags": list(s.get("tags", []))},
+        "pauseReason": "",
+        "heartbeatAt": iso(now),
+        "bootId": args.boot_id or "",
+        "announced": True,
+        "continues": s["id"],
+    })
+    store.log["currentCompany"] = company["id"]
+
+
+def merged_already(record, segments, now):
+    """True when the record holds every segment of the continuation that a
+    confirm would keep: a confirm cut after the ledger write merged it."""
+    kept = [(iso(parse_iso(x["start"])), iso(parse_iso(x["end"]))) for x in segments
+            if x.get("end") and worked_sec([x], now) >= MIN_SEGMENT_SEC]
+    have = {(x["start"], x["end"]) for x in record["segments"]}
+    return bool(kept) and all(k in have for k in kept)
+
+
+def find_continued(store):
+    cid = continues_id(store.active)
+    return next((s for s in store.log["sessions"] if s["id"] == cid), None) if cid else None
+
+
 def cmd_pause(store, args, now):
     need_state(store, "running")
     reason = args.reason if args.reason in PAUSE_REASONS else "manual"
@@ -1578,6 +1673,9 @@ def cmd_confirm(store, args, now):
     if any(s["id"] == store.active["session"]["id"] for s in store.log["sessions"]):
         store.active = None
         return None
+    record = find_continued(store)
+    if record is not None:
+        return confirm_continuation(store, args, now, record)
     summary = clean_summary(args.summary if args.summary is not None else store.active.get("draft", {}).get("summary"))
     tags = clean_tags(args.tags if args.tags is not None else store.active.get("draft", {}).get("tags"))
     raw = args.segments if args.segments else store.active["session"]["segments"]
@@ -1599,6 +1697,45 @@ def cmd_confirm(store, args, now):
     return session
 
 
+def confirm_continuation(store, args, now, record):
+    """Merge a reopened session's new time into the record it continues: the
+    record keeps its id and createdAt, the gap before the new time stays as a
+    pause, and summary, tags, company and billIn apply as an edit would."""
+    raw = args.segments if args.segments else store.active["session"]["segments"]
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raise Refusal("segments are not JSON", "segments")
+    if not isinstance(raw, list) or not raw:
+        raise Refusal("no segments", "segments")
+    # A retry after a cut between the ledger write and removing active.json:
+    # the record already holds the new time, so only active.json goes.
+    if all(isinstance(x, dict) for x in raw) and (
+            merged_already(record, raw, now) or merged_already(record, store.active["session"]["segments"], now)):
+        store.active = None
+        return record
+    summary = clean_summary(args.summary if args.summary is not None else store.active.get("draft", {}).get("summary"))
+    tags = clean_tags(args.tags if args.tags is not None else store.active.get("draft", {}).get("tags"))
+    old = [dict(x) for x in record["segments"]]
+    added = clean_segments(raw, now, drop_short=False)
+    added = [x for x in added if worked_sec([x], now) >= MIN_SEGMENT_SEC]
+    if added and old[-1].get("endReason") == "stop":
+        old[-1]["endReason"] = "manual"
+    segments = clean_segments(old + added, now)
+    company = session_company(store, args, store.active["session"].get("company", record.get("company")))
+    check_no_overlap(store, segments, now, skip_id=record["id"], include_active=False)
+    bill = clean_bill_in(args.bill_in if args.bill_in is not None else record.get("billIn"),
+                         company_by_id(store, company), segments)
+    record.update({"segments": segments, "summary": summary, "tags": tags, "company": company, "updatedAt": iso(now)})
+    if bill:
+        record["billIn"] = bill
+    else:
+        record.pop("billIn", None)
+    store.active = None
+    return record
+
+
 def cmd_discard(store, args, now):
     """--id: the session a confirmation asked about. Another session active by
     now (ended and replaced elsewhere while the dialog was open) is refused."""
@@ -1618,6 +1755,12 @@ def cmd_recover(store, args, now):
     """Service start: a running session whose heartbeat is stale, or from
     another boot, was cut by a shutdown or crash; pause it at the heartbeat."""
     if store.active and any(s["id"] == store.active["session"]["id"] for s in store.log["sessions"]):
+        store.active = None
+        return {"reason": "already-confirmed", "at": None}
+    # A continuation whose confirm was cut after the ledger write: its new time
+    # is in the record already, so it is never kept running or merged twice.
+    record = find_continued(store) if store.active else None
+    if record is not None and store.active["state"] == "ending" and merged_already(record, store.active["session"]["segments"], now):
         store.active = None
         return {"reason": "already-confirmed", "at": None}
     if not store.active or store.active["state"] != "running":
@@ -2532,7 +2675,7 @@ MUTATING = {
     "stop": cmd_stop, "back": cmd_back, "draft": cmd_draft, "edit-active": cmd_edit_active,
     "confirm": cmd_confirm, "discard": cmd_discard, "heartbeat": cmd_heartbeat,
     "announce": cmd_announce, "add": cmd_add, "update": cmd_update, "delete": cmd_delete,
-    "company": cmd_company, "contract": cmd_contract, "overage": cmd_overage,
+    "company": cmd_company, "contract": cmd_contract, "overage": cmd_overage, "reopen": cmd_reopen,
 }
 LOG_WRITERS = {"confirm", "add", "update", "delete", "company", "contract", "overage"}
 
@@ -2564,6 +2707,7 @@ def parser():
     p.add_argument("--replace")
     p.add_argument("--rate")
     p.add_argument("--bill-in", dest="bill_in")
+    p.add_argument("--confirmed", action="store_true")
     return p
 
 

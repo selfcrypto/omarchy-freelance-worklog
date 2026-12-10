@@ -24,6 +24,9 @@ Checks:
 - the away prompt's four answers send the prompt shown; a refusal with nothing
   left to ask goes to Track, one with a rebuilt prompt stays, and Stay paused
   reaches Track (and its announce) only after the helper agreed
+- Reopen sends the id and base of the record its button showed, and the
+  dialog past 3 hours sends the record it opened on with the confirmation;
+  a refusal reaches a toast
 - the real Service.qml (its helper calls intercepted): an away answer carries
   the prompt's session id and paused segment, a refusal says so, reads the
   view again and asks about the pause in force; a prompt whose pause ended
@@ -149,6 +152,12 @@ ShellRoot {
         "base", base === test.views.saved.recent[0].base ? "loaded" : (base ? "other" : "none"))
       done({ ok: false, error: "The session changed elsewhere. Open it again.", field: "segments" })
     }
+    function reopen(id, base, confirmed, done) {
+      var shown = test.views.reopenLate.reopenable
+      console.log("PROBE reopen id", id === shown.id ? "shown" : (id ? "other" : "none"), "base", base === shown.base ? "shown" : (base ? "other" : "none"),
+        "confirmed", confirmed)
+      done({ ok: false, error: "The last session changed. Nothing was reopened.", field: "changed" })
+    }
     function sessions(kind, key, done) { done({ ok: true, sessions: test.views.history }) }
     function monthData(key, company, done) { done({ ok: true, month: test.views.month }) }
     function notify(title, body) { console.log("PROBE notify", body) }
@@ -272,7 +281,22 @@ ShellRoot {
         panel.probeEditor.probeSummary.text = "Typed before a reload"; panel.probeEditor.probeSummary.textEdited()
         panel.go("review"); console.log("PROBE reloaded summary", panel.probeEditor.summaryText)
       }
-      if (step === 40) { console.log("PROBE settled summary", panel.probeEditor.summaryText); Qt.quit() }
+      if (step === 40) { console.log("PROBE settled summary", panel.probeEditor.summaryText) }
+      // Reopen sends the record its button showed; past 3 hours the dialog
+      // sends the record it opened on, with the confirmation, even when
+      // another record is offered by the time it is answered.
+      if (step === 41) {
+        svc.view = test.views.reopenNow; panel.go("track")
+        console.log("PROBE reopen offered", panel.canReopen, "key", panel.footerKeys.some(function(k) { return k.key === "r" }))
+        panel.askReopen(); console.log("PROBE after", panel.page, "dialog", panel.confirmAction)
+      }
+      if (step === 42) {
+        svc.view = test.views.reopenLate; panel.askReopen(); console.log("PROBE dialog", panel.confirmAction)
+        var other = JSON.parse(JSON.stringify(test.views.reopenLate))
+        other.reopenable.id = "s_other"; other.reopenable.base = "b_other"
+        svc.view = other; panel.runConfirmed()
+      }
+      if (step === 43) { svc.view = test.views.running; console.log("PROBE running offered", panel.canReopen); Qt.quit() }
     }
   }
 }
@@ -547,6 +571,12 @@ def main():
         assert not both["overlap"]["ok"] and both["overlap"]["field"] != "changed", both["overlap"]
         views["running"] = helper("13:47", "resume")
         both["running"] = views["running"]
+        # Idle again: the last session is offered for reopening, asked past 3 hours.
+        helper("13:50", "discard")
+        views["reopenNow"] = helper("14:00", "view")
+        views["reopenLate"] = helper("17:00", "view")
+        assert views["reopenNow"]["reopenable"]["id"] == views["reopenLate"]["reopenable"]["id"]
+        assert (views["reopenNow"]["reopenable"]["ask"], views["reopenLate"]["reopenable"]["ask"]) == (False, True)
         both["endA"] = views["endA"]
 
         for f in REPO.glob("*.qml"):
@@ -597,6 +627,10 @@ def main():
             "draft id reviewed summary Typed before Esc", "escaped track", "reopened summary Typed before Esc",
             "draft id reviewed summary Typed before a reload", "reloaded summary Typed before a reload",
             "settled summary Typed before a reload",
+            "reopen offered true key true",
+            "reopen id shown base shown confirmed false", "notify The last session changed. Nothing was reopened.", "after track dialog ",
+            "dialog reopen", "reopen id shown base shown confirmed true", "notify The last session changed. Nothing was reopened.",
+            "running offered false",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:
