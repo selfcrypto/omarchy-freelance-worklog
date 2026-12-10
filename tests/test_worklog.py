@@ -1190,5 +1190,105 @@ class Helper(unittest.TestCase):
         self.assertIn("overlap", r["error"])
         self.assertEqual(self.files(), before)
 
+    def reopened_and_stopped(self):
+        """ended_session continued 10:30 to 11:30 UTC and stopped; the record,
+        the continuation's id and the bytes of active.json before confirm."""
+        rec = self.ended_session()
+        sid = self.run_cmd("reopen", now="2026-10-27T10:30:00Z")["view"]["active"]["id"]
+        self.run_cmd("stop", now="2026-10-27T11:30:00Z")
+        with open(os.path.join(self.dir, "active.json"), "rb") as f:
+            return rec, sid, f.read()
+
+    def restore_active(self, data):
+        # The cut: the ledger was written, active.json was not removed.
+        with open(os.path.join(self.dir, "active.json"), "wb") as f:
+            f.write(data)
+
+    def test_edited_merge_cut_is_finished_by_recover(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        edited = [{"start": "2026-10-27T10:40:00Z", "end": "2026-10-27T11:20:00Z"}]
+        self.run_cmd("confirm", "--segments", json.dumps(edited), now="2026-10-27T11:31:00Z")
+        self.assertEqual(self.log()["sessions"][0]["merged"], [sid])
+        merged = self.files()[0]
+        self.restore_active(saved)
+        r = self.run_cmd("recover", "--boot-id", "b2", now="2026-10-27T11:32:00Z")
+        self.assertEqual((r["view"]["state"], r["recovery"]["reason"]), ("idle", "already-confirmed"))
+        self.assertEqual(r["view"]["today"]["workedSec"], 9600)
+        self.assertEqual(self.files(), [merged, None])
+
+    def test_edited_merge_cut_retried_merges_once(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        base = self.run_cmd("view", now="2026-10-27T11:30:00Z")["view"]["active"]["reviewBase"]
+        edited = [{"start": "2026-10-27T10:10:00Z", "end": "2026-10-27T10:20:00Z"}]
+        v = self.run_cmd("confirm", "--segments", json.dumps(edited), now="2026-10-27T11:31:00Z")["view"]
+        self.assertEqual(v["today"]["workedSec"], 7800)
+        merged = self.files()[0]
+        # A bare retry (IPC) and the review's own retry with the base it loaded.
+        for extra in ([], ["--base", base]):
+            self.restore_active(saved)
+            v = self.run_cmd("confirm", *extra, now="2026-10-27T11:33:00Z")["view"]
+            self.assertEqual(v["today"]["workedSec"], 7800)
+            self.assertEqual(self.files(), [merged, None])
+
+    def test_review_rows_on_the_record_are_refused_and_kept(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        before = self.files()
+        r = self.run_cmd("confirm", "--segments", json.dumps(rec["segments"]), "--summary", "replacement",
+                         now="2026-10-27T11:31:00Z", ok=False)
+        self.assertEqual(r["field"], "segments")
+        self.assertIn("overlap", r["error"])
+        self.assertEqual(self.files(), before)
+
+    def test_merged_ids_kept_to_the_last_five(self):
+        rec = self.ended_session()
+        ids = []
+        for i in range(6):
+            at = "2026-10-27T1%d:" % (1 + i)
+            ids.append(self.run_cmd("reopen", now=at + "00:00Z")["view"]["active"]["id"])
+            self.run_cmd("stop", now=at + "10:00Z")
+            self.run_cmd("confirm", now=at + "11:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["id"], s["merged"], len(s["segments"])), (rec["id"], ids[1:], 7))
+
+    def test_merged_list_on_file_is_checked(self):
+        self.ended_session()
+        path = os.path.join(self.dir, "worklog.json")
+        log = self.log()
+        log["sessions"][0]["merged"] = ["s_1_ab"]
+        with open(path, "w") as f:
+            json.dump(log, f)
+        self.run_cmd("view")
+        log["sessions"][0]["merged"] = "s_1_ab"
+        with open(path, "w") as f:
+            json.dump(log, f)
+        self.assertEqual(self.run_cmd("view", ok=False)["field"], "data")
+
+    def test_review_of_a_record_changed_since_is_refused(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        base = self.run_cmd("view", now="2026-10-27T11:31:00Z")["view"]["active"]["reviewBase"]
+        self.run_cmd("update", "--id", rec["id"], "--summary", "corrected elsewhere", "--tags", "corrected",
+                     now="2026-10-27T11:32:00Z")
+        before = self.files()
+        r = self.run_cmd("confirm", "--base", base, "--summary", "first part", "--tags", "a",
+                         now="2026-10-27T11:33:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("segments", "The session changed elsewhere. Open it again."))
+        self.assertEqual(self.files(), before)
+        # The review loaded again confirms.
+        fresh = self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]["reviewBase"]
+        self.assertNotEqual(fresh, base)
+        self.run_cmd("confirm", "--base", fresh, now="2026-10-27T11:34:00Z")
+        self.assertEqual(len(self.log()["sessions"][0]["segments"]), 2)
+
+    def test_review_of_a_record_deleted_since_is_refused(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        base = self.run_cmd("view", now="2026-10-27T11:31:00Z")["view"]["active"]["reviewBase"]
+        self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T11:32:00Z")
+        r = self.run_cmd("confirm", "--base", base, now="2026-10-27T11:33:00Z", ok=False)
+        self.assertEqual(r["field"], "segments")
+        # A fresh review confirms the new time as an ordinary record.
+        fresh = self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]["reviewBase"]
+        self.run_cmd("confirm", "--base", fresh, now="2026-10-27T11:34:00Z")
+        self.assertEqual([(s["id"], len(s["segments"])) for s in self.log()["sessions"]], [(sid, 1)])
+
 if __name__ == "__main__":
     unittest.main()

@@ -878,6 +878,17 @@ class Companies(unittest.TestCase):
         self.run_cmd("confirm", "--bill-in", "", now="2026-10-27T12:01:00Z")
         self.assertNotIn("billIn", self.log()["sessions"][0])
 
+    def test_review_of_a_continuation_keeps_a_cycle_moved_since(self):
+        self.add([seg("2026-10-27T08:00:00Z", "2026-10-27T10:00:00Z")])
+        rec = self.log()["sessions"][0]
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:30:00Z")
+        base = self.run_cmd("view", now="2026-10-27T11:31:00Z")["view"]["active"]["reviewBase"]
+        self.run_cmd("update", "--id", rec["id"], "--bill-in", "2026-11", now="2026-10-27T11:32:00Z")
+        r = self.run_cmd("confirm", "--base", base, "--bill-in", "", now="2026-10-27T11:33:00Z", ok=False)
+        self.assertEqual(r["error"], "The session changed elsewhere. Open it again.")
+        self.assertEqual(self.log()["sessions"][0]["billIn"], "2026-11")
+
     def test_reopen_refused_for_an_archived_company(self):
         b = self.company("Beta Labs")
         self.add([seg("2026-10-27T08:00:00Z", "2026-10-27T09:00:00Z")], company=b)

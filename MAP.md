@@ -13,10 +13,10 @@
 | A line of text in the panel | `Panel.qml`, formatting in `Model.js` (`weekLine`, `paceLine`, `cycleLeftLine`, `weekGuideLine`, `moneySummary`, `fmt*`) | `tests/model.test.js` |
 | A chart | `WeekChart.qml` (`markers`, `thinning`); series in `Model.js` (`daySeries`, `weekSeries`, `cycleDaySeries`, `cycleWeekSeries`) | |
 | The review or add/edit form | `SessionEditor.qml`, `TimeField.qml`; checks in `Model.js` (`checkRows`, `rowStartDate`, `rowsFromSegments`, `rowNextMinute`) | `worklog.py` (`clean_segments`) must agree |
-| Reopening the last session (`continues`) | `worklog.py` (`cmd_reopen`, `newest_session`, `reopen_target`, `confirm_continuation`, `merged_already`, `cmd_recover`, `build_view` `reopenable`, `active.continues`) | `Service.qml` (`reopen`, IPC `reopen`), `Panel.qml` (`askReopen`, `sendReopen`, `canReopen`, `continues`), `Model.js` (`whenShort`, `reopenLabel`, `reopenQuestion`, `continuesLine`) |
+| Reopening the last session (`continues`) | `worklog.py` (`cmd_reopen`, `newest_session`, `reopen_target`, `confirm_continuation`, `merged_into`, `review_base`, `cmd_recover`, `build_view` `reopenable`, `active.continues`, record `merged`) | `Service.qml` (`reopen`, IPC `reopen`), `Panel.qml` (`askReopen`, `openReopenDialog`, `sendReopen`, `canReopen`, `continues`, `liveSec`), `Model.js` (`whenShort`, `reopenLabel`, `reopenQuestion`, `continuesLine`) |
 | Editing the running or paused session | `Panel.qml` (`editLive`, `submitEditor`, `onSessionStateChanged`), `SessionEditor.qml` (mode `live`, `liveState`, `mustRunOn`), `Service.qml` (`editActive`) | `worklog.py` (`cmd_edit_active`, `edit_base`) |
 | A panel page or key | `Panel.qml` (`go`, `pressEscape`, `keyCatcher` `Keys.onPressed`, page columns) | `footerKeys` (the fixed footer), `hero` |
-| The bar pill | `Panel.qml` (`WidgetButton`, `pillLabel`) | |
+| The bar pill | `Panel.qml` (`WidgetButton`, `pillLabel`, `liveSec`) | |
 | An IPC call | `Service.qml` (`IpcHandler`, target `worklog`) | `README.md` |
 | A setting (UI preferences only; terms live in the data) | `Service.qml` (properties under settings, `configJson`), `manifest.json` (defaults, schema) | `worklog.py` (`DEFAULT_CONFIG`, `config_from`) when the helper uses it |
 | Report format or language | `worklog.py` (`TEXT`, `month_report`, `week_report`, `render_markdown`, `render_html`, `write_csv`) | export tests in `tests/test_worklog.py` and `tests/test_companies.py` |

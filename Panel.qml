@@ -763,6 +763,10 @@ Panel {
     if (!canReopen) return
     var r = view.reopenable
     if (!r.ask) { sendReopen(r.id, r.base, false); return }
+    openReopenDialog(r)
+  }
+
+  function openReopenDialog(r) {
     confirmAction = "reopen"
     reopenId = r.id
     reopenBase = r.base
@@ -774,8 +778,16 @@ Panel {
 
   function sendReopen(id, base, confirmed) {
     svc.reopen(id, base, confirmed, function(r) {
-      // Past 3 hours by the time it arrived: read the view again and ask.
-      if (r && !r.ok && r.field === "confirm" && !confirmed) { root.svc.run(["view"], function() { root.askReopen() }); return }
+      // Past 3 hours by the time it arrived: read the view again and ask about
+      // the same record, unchanged. Any other answer reopens nothing.
+      if (r && !r.ok && r.field === "confirm" && !confirmed) {
+        root.svc.run(["view"], function(v) {
+          var now = v && v.ok && root.canReopen ? root.view.reopenable : null
+          if (now && now.id === id && now.base === base) root.openReopenDialog(now)
+          else root.svc.notify("Worklog", "The last session changed. Nothing was reopened.")
+        })
+        return
+      }
       if (r && !r.ok && String(r.error).indexOf("no-op") !== 0 && String(r.error).indexOf("busy") !== 0) root.svc.notify("Worklog", r.error)
     })
   }
@@ -1570,11 +1582,14 @@ Panel {
 
   // ------------------------------------------------------------ bar pill
 
+  // The live card's and the pill's time: a continuation adds its record's time.
+  readonly property real liveSec: ready ? svc.sessionSec + (continues ? continues.workedSec : 0) : 0
+
   readonly property string pillLabel: {
     if (!ready || !svc.showElapsed) return ""
     var tag = several && svc.liveCompanyInfo ? svc.liveCompanyInfo.tag + " " : ""
-    if (sessionState === "running") return tag + Model.fmtClock(svc.sessionSec)
-    if (sessionState === "paused") return tag + Model.fmtClock(svc.sessionSec)
+    if (sessionState === "running") return tag + Model.fmtClock(liveSec)
+    if (sessionState === "paused") return tag + Model.fmtClock(liveSec)
     if (sessionState === "ending") return "review"
     return ""
   }
@@ -1922,8 +1937,7 @@ Panel {
               Text {
                 visible: root.sessionState === "running" || root.sessionState === "paused"
                 text: {
-                  // A continuation shows its record's time plus the new time.
-                  var s = root.svc.sessionSec + (root.continues ? root.continues.workedSec : 0)
+                  var s = root.liveSec
                   return Model.fmtClock(s) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
                 }
                 textFormat: Text.PlainText

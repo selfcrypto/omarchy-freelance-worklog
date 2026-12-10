@@ -446,6 +446,9 @@ def session_problem(s, allow_open=False):
     bill = s.get("billIn")
     if bill is not None and not (isinstance(bill, str) and re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", bill)):
         return "billIn is not a month"
+    merged = s.get("merged", [])
+    if not isinstance(merged, list) or not all(isinstance(x, str) for x in merged):
+        return "merged is not a list of ids"
     return ""
 
 
@@ -1276,7 +1279,7 @@ def build_view(store, now):
         active = {
             "id": a["session"]["id"],
             "editBase": edit_base(a),
-            "reviewBase": review_base(a),
+            "reviewBase": review_base(store),
             "company": a["session"].get("company", cid),
             "segments": segments,
             "draft": a.get("draft", {"summary": "", "tags": []}),
@@ -1340,11 +1343,18 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def review_base(active):
+def review_base(store):
     """Fingerprint of what the review confirms: the session, its times and
-    company. The draft stays out, since the review saves it as it is typed."""
+    company. The draft stays out, since the review saves it as it is typed.
+    A continuation adds its record as stored (None once deleted): confirm
+    writes the record's summary, tags, company and billIn."""
+    active = store.active
     s = active["session"]
-    return fingerprint([s["id"], active["state"], s.get("company"), s["segments"]])
+    shown = [s["id"], active["state"], s.get("company"), s["segments"]]
+    if continues_id(active):
+        record = find_continued(store)
+        shown.append(session_base(record) if record is not None else None)
+    return fingerprint(shown)
 
 
 def session_base(s):
@@ -1528,13 +1538,17 @@ def cmd_reopen(store, args, now):
     store.log["currentCompany"] = company["id"]
 
 
-def merged_already(record, segments, now):
-    """True when the record holds every segment of the continuation that a
-    confirm would keep: a confirm cut after the ledger write merged it."""
-    kept = [(iso(parse_iso(x["start"])), iso(parse_iso(x["end"]))) for x in segments
-            if x.get("end") and worked_sec([x], now) >= MIN_SEGMENT_SEC]
-    have = {(x["start"], x["end"]) for x in record["segments"]}
-    return bool(kept) and all(k in have for k in kept)
+MERGED_KEEP = 5   # continuation ids a record remembers as merged into it
+
+
+def merged_into(store):
+    """The record when the active continuation was merged into it already: a
+    confirm cut between the ledger write and removing active.json. The record
+    keeps the ids of the continuations merged into it (`merged`)."""
+    record = find_continued(store)
+    if record is not None and store.active["session"]["id"] in record.get("merged", []):
+        return record
+    return None
 
 
 def find_continued(store):
@@ -1667,7 +1681,13 @@ def session_company(store, args, default):
 
 def cmd_confirm(store, args, now):
     need_state(store, "ending")
-    check_base(args, review_base(store.active), "session", "segments")
+    # A continuation merged by a confirm cut before active.json went: its
+    # record changed with the merge, so this comes before the base check.
+    merged = merged_into(store)
+    if merged is not None:
+        store.active = None
+        return merged
+    check_base(args, review_base(store), "session", "segments")
     # A confirm cut between writing the log and removing active.json left
     # the session in both: finish the removal, never append it twice.
     if any(s["id"] == store.active["session"]["id"] for s in store.log["sessions"]):
@@ -1700,21 +1720,10 @@ def cmd_confirm(store, args, now):
 def confirm_continuation(store, args, now, record):
     """Merge a reopened session's new time into the record it continues: the
     record keeps its id and createdAt, the gap before the new time stays as a
-    pause, and summary, tags, company and billIn apply as an edit would."""
+    pause, and summary, tags, company and billIn apply as an edit would. The
+    continuation's id goes on the record's `merged` list in the same write,
+    so a retry after a cut finds it (merged_into), whatever its rows."""
     raw = args.segments if args.segments else store.active["session"]["segments"]
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except ValueError:
-            raise Refusal("segments are not JSON", "segments")
-    if not isinstance(raw, list) or not raw:
-        raise Refusal("no segments", "segments")
-    # A retry after a cut between the ledger write and removing active.json:
-    # the record already holds the new time, so only active.json goes.
-    if all(isinstance(x, dict) for x in raw) and (
-            merged_already(record, raw, now) or merged_already(record, store.active["session"]["segments"], now)):
-        store.active = None
-        return record
     summary = clean_summary(args.summary if args.summary is not None else store.active.get("draft", {}).get("summary"))
     tags = clean_tags(args.tags if args.tags is not None else store.active.get("draft", {}).get("tags"))
     old = [dict(x) for x in record["segments"]]
@@ -1727,7 +1736,8 @@ def confirm_continuation(store, args, now, record):
     check_no_overlap(store, segments, now, skip_id=record["id"], include_active=False)
     bill = clean_bill_in(args.bill_in if args.bill_in is not None else record.get("billIn"),
                          company_by_id(store, company), segments)
-    record.update({"segments": segments, "summary": summary, "tags": tags, "company": company, "updatedAt": iso(now)})
+    record.update({"segments": segments, "summary": summary, "tags": tags, "company": company, "updatedAt": iso(now),
+                   "merged": (record.get("merged", []) + [store.active["session"]["id"]])[-MERGED_KEEP:]})
     if bill:
         record["billIn"] = bill
     else:
@@ -1759,8 +1769,7 @@ def cmd_recover(store, args, now):
         return {"reason": "already-confirmed", "at": None}
     # A continuation whose confirm was cut after the ledger write: its new time
     # is in the record already, so it is never kept running or merged twice.
-    record = find_continued(store) if store.active else None
-    if record is not None and store.active["state"] == "ending" and merged_already(record, store.active["session"]["segments"], now):
+    if store.active and merged_into(store) is not None:
         store.active = None
         return {"reason": "already-confirmed", "at": None}
     if not store.active or store.active["state"] != "running":

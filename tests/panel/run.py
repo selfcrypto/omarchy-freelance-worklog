@@ -26,7 +26,10 @@ Checks:
   reaches Track (and its announce) only after the helper agreed
 - Reopen sends the id and base of the record its button showed, and the
   dialog past 3 hours sends the record it opened on with the confirmation;
-  a refusal reaches a toast
+  a refusal reaches a toast; one refused for the confirmation reads the view
+  again and opens the dialog only on the same record unchanged (a newer
+  record or a failed read: a toast, nothing sent)
+- the pill shows a continuation's time with its record's, as the live card
 - the real Service.qml (its helper calls intercepted): an away answer carries
   the prompt's session id and paused segment, a refusal says so, reads the
   view again and asks about the pause in force; a prompt whose pause ended
@@ -152,11 +155,21 @@ ShellRoot {
         "base", base === test.views.saved.recent[0].base ? "loaded" : (base ? "other" : "none"))
       done({ ok: false, error: "The session changed elsewhere. Open it again.", field: "segments" })
     }
+    // "confirm": an unconfirmed reopen arrives past 3 hours and is refused for it.
+    property string reopenAnswer: "changed"
     function reopen(id, base, confirmed, done) {
       var shown = test.views.reopenLate.reopenable
       console.log("PROBE reopen id", id === shown.id ? "shown" : (id ? "other" : "none"), "base", base === shown.base ? "shown" : (base ? "other" : "none"),
         "confirmed", confirmed)
-      done({ ok: false, error: "The last session changed. Nothing was reopened.", field: "changed" })
+      if (reopenAnswer === "confirm" && !confirmed) done({ ok: false, error: "the last session ended more than 3 hours ago; confirm to reopen it", field: "confirm" })
+      else done({ ok: false, error: "The last session changed. Nothing was reopened.", field: "changed" })
+    }
+    // The view read the panel asks for: the view it brings, or a failed read when null.
+    property var runView: null
+    function run(args, done) {
+      console.log("PROBE run", args[0])
+      if (runView) view = runView
+      if (done) done(runView ? { ok: true, view: view } : { ok: false, error: "helper failed", field: "" })
     }
     function sessions(kind, key, done) { done({ ok: true, sessions: test.views.history }) }
     function monthData(key, company, done) { done({ ok: true, month: test.views.month }) }
@@ -296,7 +309,24 @@ ShellRoot {
         other.reopenable.id = "s_other"; other.reopenable.base = "b_other"
         svc.view = other; panel.runConfirmed()
       }
-      if (step === 43) { svc.view = test.views.running; console.log("PROBE running offered", panel.canReopen); Qt.quit() }
+      // A reopen refused for the confirmation reads the view again: a newer
+      // record offered by then, or a failed read, reopens nothing; the same
+      // record unchanged opens the dialog on it.
+      if (step === 43) {
+        svc.reopenAnswer = "confirm"; svc.view = test.views.reopenNow; svc.runView = test.views.replacement
+        panel.askReopen(); console.log("PROBE after replacement dialog", panel.confirmAction)
+      }
+      if (step === 44) {
+        svc.view = test.views.reopenNow; svc.runView = test.views.reopenLate
+        panel.askReopen(); console.log("PROBE dialog", panel.confirmAction); panel.runConfirmed()
+      }
+      if (step === 45) {
+        svc.view = test.views.reopenNow; svc.runView = null
+        panel.askReopen(); console.log("PROBE after failed read dialog", panel.confirmAction)
+      }
+      // The pill and the live card show a continuation with its record's time.
+      if (step === 46) { svc.view = test.views.continuing; svc.sessionSec = 600; console.log("PROBE pill", panel.pillLabel) }
+      if (step === 47) { svc.view = test.views.running; console.log("PROBE running offered", panel.canReopen); Qt.quit() }
     }
   }
 }
@@ -576,7 +606,15 @@ def main():
         views["reopenNow"] = helper("14:00", "view")
         views["reopenLate"] = helper("17:00", "view")
         assert views["reopenNow"]["reopenable"]["id"] == views["reopenLate"]["reopenable"]["id"]
+        assert views["reopenNow"]["reopenable"]["base"] == views["reopenLate"]["reopenable"]["base"]
         assert (views["reopenNow"]["reopenable"]["ask"], views["reopenLate"]["reopenable"]["ask"]) == (False, True)
+        # A newer record ended elsewhere, then reopened: 20 minutes on its record.
+        helper("17:01", "add", "--summary", "replacement", "--segments", json.dumps([
+            {"start": "2026-11-25T16:40:00Z", "end": "2026-11-25T17:00:00Z"}]))
+        views["replacement"] = helper("17:02", "view")
+        assert views["replacement"]["reopenable"]["id"] != views["reopenNow"]["reopenable"]["id"]
+        views["continuing"] = helper("17:05", "reopen")
+        assert views["continuing"]["active"]["continues"]["workedSec"] == 1200
         both["endA"] = views["endA"]
 
         for f in REPO.glob("*.qml"):
@@ -630,6 +668,13 @@ def main():
             "reopen offered true key true",
             "reopen id shown base shown confirmed false", "notify The last session changed. Nothing was reopened.", "after track dialog ",
             "dialog reopen", "reopen id shown base shown confirmed true", "notify The last session changed. Nothing was reopened.",
+            "reopen id shown base shown confirmed false", "run view", "notify The last session changed. Nothing was reopened.",
+            "after replacement dialog ",
+            "reopen id shown base shown confirmed false", "run view", "dialog reopen",
+            "reopen id shown base shown confirmed true", "notify The last session changed. Nothing was reopened.",
+            "reopen id shown base shown confirmed false", "run view", "notify The last session changed. Nothing was reopened.",
+            "after failed read dialog ",
+            "pill 0:30",
             "running offered false",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
