@@ -148,6 +148,8 @@ Panel {
   readonly property bool canReopen: ready && sessionState === "idle" && !!view && !!view.reopenable
   // The record a running continuation adds to (view.active.continues), or null.
   readonly property var continues: view && view.active && view.active.continues ? view.active.continues : null
+  // When the session on screen began: a reopened one began with its record.
+  readonly property string shownSince: continues ? continues.start : activeSince
 
   // Track page: the activity chart shows this week ("week") or 8 weeks ("weeks").
   property string activityRange: "week"
@@ -1607,7 +1609,7 @@ Panel {
     tooltipText: {
       if (!root.ready) return "Worklog: service not running"
       var w = root.week ? Model.weekLine(root.week) : ""
-      if (root.sessionState === "running") return "Worklog: running" + root.liveCompanyName + " since " + Model.localHM(root.activeSince) + " · today " + Model.fmtDuration(root.svc.todaySec) + " · right-click pauses"
+      if (root.sessionState === "running") return "Worklog: running" + root.liveCompanyName + " since " + Model.localHM(root.shownSince) + " · today " + Model.fmtDuration(root.svc.todaySec) + " · right-click pauses"
       if (root.sessionState === "paused") return "Worklog: paused " + Model.fmtDuration(root.svc.pauseSec) + (root.reasonText ? " (" + root.reasonText + ")" : "") + " · right-click resumes"
       if (root.sessionState === "ending") return "Worklog: session waiting for review"
       if (root.several && root.svc.currentCompanyInfo) return "Worklog: next start is " + root.svc.currentCompanyInfo.name + " · " + w + " · right-click starts"
@@ -1769,7 +1771,7 @@ Panel {
             + " · " + Model.dayLabel(Model.localDateKey(Date.parse(root.activeSince || root.view.now)))
           if (root.page === "away") return root.svc.prompt ? "Away " + Model.fmtDuration(root.svc.prompt.awaySec) + " · paused at " + Model.localHM(root.svc.prompt.since) : ""
           if (root.page === "editor" && root.editorMode !== "live") return root.editorMode === "edit" ? "Changes are saved as edited" : "Work you did not track"
-          if (root.sessionState === "running") return "Running · since " + Model.localHM(root.activeSince)
+          if (root.sessionState === "running") return "Running · since " + Model.localHM(root.shownSince)
           if (root.sessionState === "paused") return "Paused " + Model.fmtDuration(root.svc.pauseSec) + (root.reasonText ? " · " + root.reasonText : "")
           if (root.sessionState === "ending") return "Waiting for review"
           return "Not tracking"
@@ -1955,7 +1957,7 @@ Panel {
                   if (!root.view || !root.view.active) return ""
                   var paused = Model.sessionPausedSec(root.view, root.nowMs)
                   var n = root.view.active.segments.length
-                  return "Since " + Model.localHM(root.activeSince) + (paused >= 60 ? " · paused " + Model.fmtDuration(paused) : "")
+                  return "Since " + Model.localHM(root.shownSince) + (root.continues ? " · reopened " + Model.localHM(root.activeSince) : "") + (paused >= 60 ? " · paused " + Model.fmtDuration(paused) : "")
                     + (n > 1 ? " · " + n + " segments" : "")
                 }
                 textFormat: Text.PlainText
