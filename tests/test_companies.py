@@ -871,7 +871,7 @@ class Companies(unittest.TestCase):
         self.run_cmd("stop", now="2026-10-27T11:00:00Z")
         self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
         s = self.log()["sessions"][0]
-        self.assertEqual((s["id"], s["billIn"], len(s["segments"])), (rec["id"], "2026-11", 2))
+        self.assertEqual((s["id"], s["billIn"], len(s["segments"])), (rec["id"], "2026-11", 1))
         # The review can move it back to the cycle of its dates.
         self.run_cmd("reopen", now="2026-10-27T11:30:00Z")
         self.run_cmd("stop", now="2026-10-27T12:00:00Z")

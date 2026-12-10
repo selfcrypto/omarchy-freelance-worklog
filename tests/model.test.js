@@ -563,7 +563,7 @@ test("carried hours of a cycle in one line", () => {
   assert.strictEqual(M.sessionTip(s, "", "21 Oct to 20 Nov 2026"), "Did it\n10:00 to 11:00\nBilled in 21 Oct to 20 Nov 2026")
 })
 
-test("reopen: when the last session ended, its button, question and review line", () => {
+test("reopen: when the last session ended, its button, page and review line", () => {
   // NOW is Tue 27 Oct 18:30 in Madrid.
   assert.strictEqual(M.whenShort("2026-10-27T10:40:00Z", NOW), "11:40")
   assert.strictEqual(M.whenShort("2026-10-26T17:20:00Z", NOW), "Mon 18:20")
@@ -573,11 +573,21 @@ test("reopen: when the last session ended, its button, question and review line"
   assert.strictEqual(M.reopenLabel({ end: "2026-10-26T17:20:00Z" }, NOW), "Reopen Mon")
   assert.strictEqual(M.reopenLabel({ end: "2026-10-20T17:20:00Z" }, NOW), "Reopen 20 Oct")
   assert.strictEqual(M.reopenLabel(null, NOW), "")
-  assert.strictEqual(M.reopenQuestion({ end: "2026-10-27T10:40:00Z" }, NOW),
-    "Reopen the session that ended at 11:40? The time since then stays as a pause.")
-  assert.strictEqual(M.reopenQuestion({ end: "2026-10-26T17:20:00Z" }, NOW),
-    "Reopen the session that ended Mon 18:20? The time since then stays as a pause.")
+  assert.strictEqual(M.reopenAgoSec({ end: "2026-10-27T17:29:30Z" }, NOW), 30)
+  assert.strictEqual(M.reopenAgoSec({ end: "2026-10-27T17:31:00Z" }, NOW), 0)
+  assert.strictEqual(M.reopenAgoSec({ end: "bad" }, NOW), 0)
+  assert.strictEqual(M.reopenAgoSec(null, NOW), 0)
+  assert.strictEqual(M.reopenEndedLine({ end: "2026-10-27T10:40:00Z" }, NOW), "The session ended at 11:40, 6h 50m ago.")
+  assert.strictEqual(M.reopenEndedLine({ end: "2026-10-26T17:20:00Z" }, NOW), "The session ended Mon 18:20, 24h 10m ago.")
+  assert.strictEqual(M.reopenEndedLine(null, NOW), "")
   assert.strictEqual(M.continuesLine({ start: "2026-10-27T07:00:00Z", workedSec: 2 * 3600 + 900 }, NOW),
     "Adds to the session of 08:00, 2h 15m so far")
   assert.strictEqual(M.continuesLine(null, NOW), "")
+})
+
+test("reopen: the Track page leaves out the record a continuation adds to", () => {
+  var recent = [{ id: "s_b" }, { id: "s_a" }, { id: "s_c" }]
+  assert.deepStrictEqual(M.recentShown(recent, { id: "s_a" }).map(function(s) { return s.id }), ["s_b", "s_c"])
+  assert.deepStrictEqual(M.recentShown(recent, null), recent)
+  assert.deepStrictEqual(M.recentShown(null, { id: "s_a" }), [])
 })

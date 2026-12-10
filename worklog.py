@@ -1302,6 +1302,7 @@ def build_view(store, now):
     if target is not None:
         ended = last_end(target)
         reopenable = {"id": target["id"], "base": session_base(target), "end": iso(ended),
+                      "workedSec": worked_sec(target["segments"], now),
                       "ask": (now - ended).total_seconds() > REOPEN_ASK_SEC}
     return {
         "now": iso(now),
@@ -1504,10 +1505,20 @@ def continues_id(active):
     return value if isinstance(value, str) and value else None
 
 
+REOPEN_GAPS = ("work", "pause")
+
+
 def cmd_reopen(store, args, now):
     """Continue the session that ended last: a new running session that holds
     only the new time and points at the record (`continues`). The record stays
-    in the ledger as it is until confirm merges the new time into it."""
+    in the ledger as it is until confirm merges the new time into it.
+    --gap work (default): the new time starts where the record ended, so the
+    time since counts as work and confirm joins it to the record's last
+    segment. --gap pause: the new time starts now and the time since stays
+    as a pause."""
+    gap = "work" if args.gap is None else args.gap
+    if gap not in REOPEN_GAPS:
+        raise Refusal("unknown gap: " + str(gap)[:20], "gap")
     need_state(store, "idle")
     s = newest_session(store)
     if s is None:
@@ -1521,7 +1532,7 @@ def cmd_reopen(store, args, now):
         raise Refusal("the company is archived", "company")
     if not args.confirmed and (now - last_end(s)).total_seconds() > REOPEN_ASK_SEC:
         raise Refusal("the last session ended more than 3 hours ago; confirm to reopen it", "confirm")
-    segments = [{"start": iso(now), "end": None}]
+    segments = [{"start": s["segments"][-1]["end"] if gap == "work" else iso(now), "end": None}]
     store.active = {"version": VERSION, "state": "running",
                     "session": {"id": new_id(now), "company": company["id"], "segments": []}}
     check_no_overlap(store, segments, now, skip_id=store.active["session"]["id"])
@@ -1719,8 +1730,9 @@ def cmd_confirm(store, args, now):
 
 def confirm_continuation(store, args, now, record):
     """Merge a reopened session's new time into the record it continues: the
-    record keeps its id and createdAt, the gap before the new time stays as a
-    pause, and summary, tags, company and billIn apply as an edit would. The
+    record keeps its id and createdAt, new time that starts where the record
+    ended joins its last segment (reopen --gap work), a gap before it stays as
+    a pause, and summary, tags, company and billIn apply as an edit would. The
     continuation's id goes on the record's `merged` list in the same write,
     so a retry after a cut finds it (merged_into), whatever its rows."""
     raw = args.segments if args.segments else store.active["session"]["segments"]
@@ -1729,7 +1741,12 @@ def confirm_continuation(store, args, now, record):
     old = [dict(x) for x in record["segments"]]
     added = clean_segments(raw, now, drop_short=False)
     added = [x for x in added if worked_sec([x], now) >= MIN_SEGMENT_SEC]
-    if added and old[-1].get("endReason") == "stop":
+    if added and parse_iso(added[0]["start"]) == parse_iso(old[-1]["end"]):
+        # The new time starts where the record ended: one segment, no gap.
+        old[-1]["end"] = added[0]["end"]
+        old[-1]["endReason"] = added[0].get("endReason", "stop")
+        added = added[1:]
+    elif added and old[-1].get("endReason") == "stop":
         old[-1]["endReason"] = "manual"
     segments = clean_segments(old + added, now)
     company = session_company(store, args, store.active["session"].get("company", record.get("company")))
@@ -2717,6 +2734,7 @@ def parser():
     p.add_argument("--rate")
     p.add_argument("--bill-in", dest="bill_in")
     p.add_argument("--confirmed", action="store_true")
+    p.add_argument("--gap")
     return p
 
 

@@ -24,12 +24,13 @@ Checks:
 - the away prompt's four answers send the prompt shown; a refusal with nothing
   left to ask goes to Track, one with a rebuilt prompt stays, and Stay paused
   reaches Track (and its announce) only after the helper agreed
-- Reopen sends the id and base of the record its button showed, and the
-  dialog past 3 hours sends the record it opened on with the confirmation;
-  a refusal reaches a toast; one refused for the confirmation reads the view
-  again and opens the dialog only on the same record unchanged (a newer
-  record or a failed read: a toast, nothing sent)
-- the pill shows a continuation's time with its record's, as the live card
+- Reopen opens a page that asks how to count the time since the session
+  ended; Count it as work and Resume now send the id and base of the record
+  the page opened on with the confirmation and their gap (work, pause), a
+  refusal reaches a toast and Track; Esc sends nothing; a session that ended
+  under a minute ago reopens at once with the time counted as work
+- the pill shows a continuation's time with its record's and its start, as
+  the live card; Recent leaves out the continued record
 - the real Service.qml (its helper calls intercepted): an away answer carries
   the prompt's session id and paused segment, a refusal says so, reads the
   view again and asks about the pause in force; a prompt whose pause ended
@@ -155,22 +156,14 @@ ShellRoot {
         "base", base === test.views.saved.recent[0].base ? "loaded" : (base ? "other" : "none"))
       done({ ok: false, error: "The session changed elsewhere. Open it again.", field: "segments" })
     }
-    // "confirm": an unconfirmed reopen arrives past 3 hours and is refused for it.
-    property string reopenAnswer: "changed"
-    function reopen(id, base, confirmed, done) {
+    // The fake helper refuses every reopen as if the record changed since.
+    function reopen(id, base, confirmed, gap, done) {
       var shown = test.views.reopenLate.reopenable
       console.log("PROBE reopen id", id === shown.id ? "shown" : (id ? "other" : "none"), "base", base === shown.base ? "shown" : (base ? "other" : "none"),
-        "confirmed", confirmed)
-      if (reopenAnswer === "confirm" && !confirmed) done({ ok: false, error: "the last session ended more than 3 hours ago; confirm to reopen it", field: "confirm" })
-      else done({ ok: false, error: "The last session changed. Nothing was reopened.", field: "changed" })
+        "confirmed", confirmed, "gap", gap)
+      done({ ok: false, error: "The last session changed. Nothing was reopened.", field: "changed" })
     }
-    // The view read the panel asks for: the view it brings, or a failed read when null.
-    property var runView: null
-    function run(args, done) {
-      console.log("PROBE run", args[0])
-      if (runView) view = runView
-      if (done) done(runView ? { ok: true, view: view } : { ok: false, error: "helper failed", field: "" })
-    }
+    function run(args, done) { console.log("PROBE run", args[0]) }
     function sessions(kind, key, done) { done({ ok: true, sessions: test.views.history }) }
     function monthData(key, company, done) { done({ ok: true, month: test.views.month }) }
     function notify(title, body) { console.log("PROBE notify", body) }
@@ -295,37 +288,41 @@ ShellRoot {
         panel.go("review"); console.log("PROBE reloaded summary", panel.probeEditor.summaryText)
       }
       if (step === 40) { console.log("PROBE settled summary", panel.probeEditor.summaryText) }
-      // Reopen sends the record its button showed; past 3 hours the dialog
-      // sends the record it opened on, with the confirmation, even when
-      // another record is offered by the time it is answered.
+      // Reopen asks first how to count the time since the session ended:
+      // each answer sends the record the page opened on, with its gap and the
+      // confirmation, even when another record is offered by then; Esc sends
+      // nothing; a session that ended under a minute ago reopens at once.
       if (step === 41) {
         svc.view = test.views.reopenNow; panel.go("track")
+        svc.nowMs = Date.parse(svc.view.reopenable.end) + 20 * 60000
         console.log("PROBE reopen offered", panel.canReopen, "key", panel.footerKeys.some(function(k) { return k.key === "r" }))
-        panel.askReopen(); console.log("PROBE after", panel.page, "dialog", panel.confirmAction)
+        panel.askReopen(); console.log("PROBE asked", panel.page, panel.probeReopenLine)
+        panel.answerReopen("work"); console.log("PROBE after", panel.page)
       }
       if (step === 42) {
-        svc.view = test.views.reopenLate; panel.askReopen(); console.log("PROBE dialog", panel.confirmAction)
-        var other = JSON.parse(JSON.stringify(test.views.reopenLate))
+        panel.askReopen(); console.log("PROBE asked", panel.page)
+        var other = JSON.parse(JSON.stringify(test.views.reopenNow))
         other.reopenable.id = "s_other"; other.reopenable.base = "b_other"
-        svc.view = other; panel.runConfirmed()
+        svc.view = other; panel.answerReopen("pause"); console.log("PROBE after", panel.page)
       }
-      // A reopen refused for the confirmation reads the view again: a newer
-      // record offered by then, or a failed read, reopens nothing; the same
-      // record unchanged opens the dialog on it.
       if (step === 43) {
-        svc.reopenAnswer = "confirm"; svc.view = test.views.reopenNow; svc.runView = test.views.replacement
-        panel.askReopen(); console.log("PROBE after replacement dialog", panel.confirmAction)
+        svc.view = test.views.reopenNow; panel.askReopen(); console.log("PROBE asked", panel.page)
+        panel.pressEscape(); console.log("PROBE escaped", panel.page)
+        panel.answerReopen("work")
       }
       if (step === 44) {
-        svc.view = test.views.reopenNow; svc.runView = test.views.reopenLate
-        panel.askReopen(); console.log("PROBE dialog", panel.confirmAction); panel.runConfirmed()
+        svc.nowMs = Date.parse(svc.view.reopenable.end) + 30000
+        panel.askReopen(); console.log("PROBE under a minute", panel.page)
+        svc.nowMs = Date.parse("2026-11-25T12:00:00Z")
       }
+      // The continued record is on the live card, not in Recent.
       if (step === 45) {
-        svc.view = test.views.reopenNow; svc.runView = null
-        panel.askReopen(); console.log("PROBE after failed read dialog", panel.confirmAction)
+        svc.view = test.views.continuing
+        var cid = svc.view.active.continues.id
+        console.log("PROBE recent", svc.view.recent.some(function(r) { return r.id === cid }), panel.probeRecentIds.indexOf(cid) >= 0)
       }
       // The pill and the live card show a continuation with its record's time.
-      if (step === 46) { svc.view = test.views.continuing; svc.sessionSec = 600; console.log("PROBE pill", panel.pillLabel) }
+      if (step === 46) { svc.sessionSec = 600; console.log("PROBE pill", panel.pillLabel, "since", panel.shownSince === svc.view.active.continues.start) }
       if (step === 47) { svc.view = test.views.running; console.log("PROBE running offered", panel.canReopen); Qt.quit() }
     }
   }
@@ -627,7 +624,9 @@ def main():
                 (p / "Ui" / f.name).symlink_to(f)
         (p / "Ui" / "KeyboardPanel.qml").write_text(KEYBOARD_PANEL)
         panel = (p / "Panel.qml").read_text().replace(
-            "  id: root\n", "  id: root\n  property alias probeEditor: editor\n  property alias probeCatcher: keyCatcher\n", 1)
+            "  id: root\n", "  id: root\n  property alias probeEditor: editor\n  property alias probeCatcher: keyCatcher\n"
+            "  readonly property string probeReopenLine: Model.reopenEndedLine(reopenShown, nowMs)\n"
+            "  readonly property var probeRecentIds: trackRecent.map(function(r) { return r.id })\n", 1)
         (p / "WorklogPanel.qml").write_text(panel)
         (p / "Panel.qml").unlink()
         editor = (p / "SessionEditor.qml").read_text()
@@ -666,15 +665,15 @@ def main():
             "draft id reviewed summary Typed before a reload", "reloaded summary Typed before a reload",
             "settled summary Typed before a reload",
             "reopen offered true key true",
-            "reopen id shown base shown confirmed false", "notify The last session changed. Nothing was reopened.", "after track dialog ",
-            "dialog reopen", "reopen id shown base shown confirmed true", "notify The last session changed. Nothing was reopened.",
-            "reopen id shown base shown confirmed false", "run view", "notify The last session changed. Nothing was reopened.",
-            "after replacement dialog ",
-            "reopen id shown base shown confirmed false", "run view", "dialog reopen",
-            "reopen id shown base shown confirmed true", "notify The last session changed. Nothing was reopened.",
-            "reopen id shown base shown confirmed false", "run view", "notify The last session changed. Nothing was reopened.",
-            "after failed read dialog ",
-            "pill 0:30",
+            "asked reopen The session ended at 14:40, 20m ago.",
+            "reopen id shown base shown confirmed true gap work", "notify The last session changed. Nothing was reopened.", "after track",
+            "asked reopen",
+            "reopen id shown base shown confirmed true gap pause", "notify The last session changed. Nothing was reopened.", "after track",
+            "asked reopen", "escaped track",
+            "reopen id shown base shown confirmed true gap work", "notify The last session changed. Nothing was reopened.",
+            "under a minute track",
+            "recent true false",
+            "pill 0:30 since true",
             "running offered false",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]

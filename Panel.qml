@@ -58,9 +58,9 @@ Panel {
   property string discardId: ""
   // The base of the session row a delete dialog opened on.
   property string deleteBase: ""
-  // The record a reopen dialog asked about (view.reopenable when it opened).
-  property string reopenId: ""
-  property string reopenBase: ""
+  // The record the reopen page asks about (view.reopenable when it opened):
+  // both answers send its id and base.
+  property var reopenShown: null
 
   // History: one week at a time.
   property string historyWeek: "this"
@@ -138,6 +138,7 @@ Panel {
     if (page === "history")
       return [{ key: "←/→", text: "week" }, { key: "enter", text: "edit" }, { key: "del", text: "delete" }, { key: "n", text: "add" }, { key: "m", text: "month" }]
     if (page === "away") return []
+    if (page === "reopen") return [{ key: "esc", text: "back" }]
     var live = sessionState === "running" || sessionState === "paused"
     return [{ key: "space", text: sessionState === "running" ? "pause" : (sessionState === "paused" ? "resume" : (sessionState === "ending" ? "review" : "start")) }]
       .concat(canReopen ? [{ key: "r", text: "reopen" }] : [])
@@ -150,6 +151,8 @@ Panel {
   readonly property var continues: view && view.active && view.active.continues ? view.active.continues : null
   // When the session on screen began: a reopened one began with its record.
   readonly property string shownSince: continues ? continues.start : activeSince
+  // Track's recent sessions, without the record a continuation adds to.
+  readonly property var trackRecent: view ? Model.recentShown(view.recent, continues) : []
 
   // Track page: the activity chart shows this week ("week") or 8 weeks ("weeks").
   property string activityRange: "week"
@@ -163,6 +166,7 @@ Panel {
     if (!ready) return
     if (target === "review" && sessionState !== "ending") target = "track"
     if (target === "away" && !svc.prompt) target = "track"
+    if (target === "reopen" && !reopenShown) target = "track"
     // A review left (or loaded again) sends its pending autosave at once while
     // its session is still the one in the view; a session replaced, confirmed
     // or discarded drops it. Loaded again, the review keeps the text sent.
@@ -758,39 +762,30 @@ Panel {
     dialog.opened = true
   }
 
-  // Continue the session that ended last. The press sends the record it
-  // showed; one that ended more than 3 hours ago asks first, and the dialog
-  // sends the record it opened on.
+  // Continue the session that ended last. The press asks first how to count
+  // the time since it ended, on a page bound to the record it showed; one
+  // that ended under a minute ago reopens at once, the time counted as work.
   function askReopen() {
     if (!canReopen) return
     var r = view.reopenable
-    if (!r.ask) { sendReopen(r.id, r.base, false); return }
-    openReopenDialog(r)
+    if (Model.reopenAgoSec(r, nowMs) < 60) { sendReopen(r, "work"); return }
+    reopenShown = r
+    go("reopen")
   }
 
-  function openReopenDialog(r) {
-    confirmAction = "reopen"
-    reopenId = r.id
-    reopenBase = r.base
-    dialog.message = Model.reopenQuestion(r, nowMs)
-    dialog.confirmText = "Reopen"
-    dialog.selectedIndex = 0
-    dialog.opened = true
+  // gap: "work" counts the time since the record ended, "pause" leaves it out.
+  function answerReopen(gap) {
+    if (page !== "reopen" || !reopenShown) return
+    sendReopen(reopenShown, gap)
   }
 
-  function sendReopen(id, base, confirmed) {
-    svc.reopen(id, base, confirmed, function(r) {
-      // Past 3 hours by the time it arrived: read the view again and ask about
-      // the same record, unchanged. Any other answer reopens nothing.
-      if (r && !r.ok && r.field === "confirm" && !confirmed) {
-        root.svc.run(["view"], function(v) {
-          var now = v && v.ok && root.canReopen ? root.view.reopenable : null
-          if (now && now.id === id && now.base === base) root.openReopenDialog(now)
-          else root.svc.notify("Worklog", "The last session changed. Nothing was reopened.")
-        })
-        return
-      }
-      if (r && !r.ok && String(r.error).indexOf("no-op") !== 0 && String(r.error).indexOf("busy") !== 0) root.svc.notify("Worklog", r.error)
+  // Always confirmed: the panel asked, or the session ended a minute ago.
+  // A refusal (the record changed or another replaced it) reaches a toast,
+  // and the reopen page goes back to Track.
+  function sendReopen(r, gap) {
+    svc.reopen(r.id, r.base, true, gap, function(res) {
+      if (res && !res.ok && String(res.error).indexOf("no-op") !== 0 && String(res.error).indexOf("busy") !== 0) root.svc.notify("Worklog", res.error)
+      if (root.page === "reopen") root.go("track", !(res && res.ok))
     })
   }
 
@@ -812,7 +807,6 @@ Panel {
       if (r && !r.ok) root.svc.notify("Worklog", r.error)
       root.go(root.returnPage === "month" ? "month" : "history")
     }, deleteBase)
-    else if (confirmAction === "reopen" && reopenId !== "") sendReopen(reopenId, reopenBase, true)
     else if (confirmAction === "archive") svc.company("archive", { id: formCompanyId }, back)
     else if (confirmAction === "deleteCompany") svc.company("delete", { id: formCompanyId }, back)
     else if (confirmAction === "deletePeriod") svc.contract("delete", { id: formCompanyId, from: formFrom, base: formBase }, back)
@@ -910,6 +904,7 @@ Panel {
       if (root.page === "review" && root.sessionState !== "ending") root.go("track")
       if (root.page === "editor" && root.editorMode === "live") root.go("track")
       if (root.page === "away" && !root.svc.prompt) root.go("track", true)
+      if (root.page === "reopen" && root.sessionState !== "idle") root.go("track", true)
     }
     // The prompt dropped by the service (its pause ended or another replaced it)
     // while nothing was being answered here: Track, and no announce.
@@ -1724,6 +1719,13 @@ Panel {
           event.accepted = true
           return
         }
+        if (root.page === "reopen") {
+          if (event.text === "c") root.answerReopen("work")
+          else if (event.text === "r") root.answerReopen("pause")
+          else return
+          event.accepted = true
+          return
+        }
         if (root.page === "away") {
           if (event.text === "r") root.answerAway("resume")
           else if (event.text === "c") root.answerAway("count")
@@ -1756,9 +1758,9 @@ Panel {
         anchors.left: parent.left
         anchors.right: parent.right
         title: root.page === "history" ? "History" : (root.page === "review" ? "Session ended"
-          : (root.page === "away" ? "Welcome back" : (root.page === "editor" ? (root.editorMode === "new" ? "Add time" : "Edit session")
+          : (root.page === "away" ? "Welcome back" : (root.page === "reopen" ? "Reopen session" : (root.page === "editor" ? (root.editorMode === "new" ? "Add time" : "Edit session")
           : (root.page === "month" ? (root.monthData ? root.monthData.label : "Month")
-          : (root.page === "companies" ? root.companiesTitle : "Freelance Worklog")))))
+          : (root.page === "companies" ? root.companiesTitle : "Freelance Worklog"))))))
         meta: {
           if (!root.ready) return "Service not running"
           if (root.page === "month") return root.monthMeta
@@ -1769,6 +1771,7 @@ Panel {
           // The form's total: segments under a minute are left out.
           if (root.page === "review") return (editor.check.error ? "Nothing to record" : Model.fmtDuration(editor.check.workedSec) + " worked")
             + " · " + Model.dayLabel(Model.localDateKey(Date.parse(root.activeSince || root.view.now)))
+          if (root.page === "reopen") return root.reopenShown ? "Ended " + Model.whenShort(root.reopenShown.end, root.nowMs) + " · " + Model.fmtDuration(Model.reopenAgoSec(root.reopenShown, root.nowMs)) + " ago" : ""
           if (root.page === "away") return root.svc.prompt ? "Away " + Model.fmtDuration(root.svc.prompt.awaySec) + " · paused at " + Model.localHM(root.svc.prompt.since) : ""
           if (root.page === "editor" && root.editorMode !== "live") return root.editorMode === "edit" ? "Changes are saved as edited" : "Work you did not track"
           if (root.sessionState === "running") return "Running · since " + Model.localHM(root.shownSince)
@@ -1957,7 +1960,7 @@ Panel {
                   if (!root.view || !root.view.active) return ""
                   var paused = Model.sessionPausedSec(root.view, root.nowMs)
                   var n = root.view.active.segments.length
-                  return "Since " + Model.localHM(root.shownSince) + (root.continues ? " · reopened " + Model.localHM(root.activeSince) : "") + (paused >= 60 ? " · paused " + Model.fmtDuration(paused) : "")
+                  return "Since " + Model.localHM(root.shownSince) + (paused >= 60 ? " · paused " + Model.fmtDuration(paused) : "")
                     + (n > 1 ? " · " + n + " segments" : "")
                 }
                 textFormat: Text.PlainText
@@ -2185,7 +2188,7 @@ Panel {
               }
 
               Text {
-                visible: root.view !== null && root.view.recent.length === 0
+                visible: root.view !== null && root.trackRecent.length === 0
                 width: parent.width
                 text: "No sessions yet. Space starts one, n adds time you did not track."
                 textFormat: Text.PlainText
@@ -2197,7 +2200,7 @@ Panel {
               }
 
               Rectangle {
-                visible: root.view !== null && root.view.recent.length > 0
+                visible: root.view !== null && root.trackRecent.length > 0
                 width: parent.width
                 height: recentRows.implicitHeight
                 radius: Style.cornerRadius
@@ -2208,7 +2211,7 @@ Panel {
                   width: parent.width
 
                   Repeater {
-                    model: root.view ? root.view.recent.slice(0, 3) : []
+                    model: root.trackRecent.slice(0, 3)
                     delegate: SessionRow {
                       required property var modelData
                       session: modelData
@@ -2300,21 +2303,24 @@ Panel {
             }
           }
 
-          // ---------------------------------------------------- away
+          // ---------------------------------------------------- away, reopen
 
+          // The away prompt and the reopen question share the card and the
+          // rows' look: what happened, the session so far, then the answers.
           Column {
-            visible: root.page === "away" && root.ready && root.svc.prompt !== null
+            visible: root.ready && ((root.page === "away" && root.svc.prompt !== null) || (root.page === "reopen" && root.reopenShown !== null))
             width: parent.width
             spacing: Style.space(12)
 
             Card {
               Text {
                 width: parent.width
-                text: root.svc && root.svc.prompt
-                  ? "The session paused at " + Model.localHM(root.svc.prompt.since) + " ("
-                    + (root.svc.prompt.reason === "lock" ? "screen locked" : (root.svc.prompt.reason === "restart" ? "shutdown" : root.svc.prompt.reason))
-                    + "). You were away " + Model.fmtDuration(root.svc.prompt.awaySec) + "."
-                  : ""
+                text: root.page === "reopen" ? Model.reopenEndedLine(root.reopenShown, root.nowMs)
+                  : (root.svc && root.svc.prompt
+                    ? "The session paused at " + Model.localHM(root.svc.prompt.since) + " ("
+                      + (root.svc.prompt.reason === "lock" ? "screen locked" : (root.svc.prompt.reason === "restart" ? "shutdown" : root.svc.prompt.reason))
+                      + "). You were away " + Model.fmtDuration(root.svc.prompt.awaySec) + "."
+                    : "")
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: root.foreground
@@ -2323,7 +2329,8 @@ Panel {
               }
               Text {
                 width: parent.width
-                text: "Session so far: " + Model.fmtDuration(root.svc ? root.svc.sessionSec : 0)
+                text: "Session so far: " + Model.fmtDuration(root.page === "reopen" ? (root.reopenShown ? root.reopenShown.workedSec : 0)
+                  : (root.svc ? root.svc.sessionSec : 0))
                 textFormat: Text.PlainText
                 color: root.dim
                 font.family: root.fontFamily
@@ -2332,6 +2339,36 @@ Panel {
             }
 
             Rectangle {
+              visible: root.page === "reopen"
+              width: parent.width
+              height: reopenRows.implicitHeight
+              radius: Style.cornerRadius
+              color: Style.normalFillFor(root.foreground, root.accent)
+
+              Column {
+                id: reopenRows
+                width: parent.width
+
+                ActionRow {
+                  glyph: "󰄬"
+                  title: "Count it as work"
+                  caption: "Add the " + Model.fmtDuration(Model.reopenAgoSec(root.reopenShown, root.nowMs)) + " since and keep running"
+                  key: "c"
+                  primary: true
+                  onTriggered: root.answerReopen("work")
+                }
+                ActionRow {
+                  glyph: "󰐊"
+                  title: "Resume now"
+                  caption: "The time since is not counted"
+                  key: "r"
+                  onTriggered: root.answerReopen("pause")
+                }
+              }
+            }
+
+            Rectangle {
+              visible: root.page === "away"
               width: parent.width
               height: awayRows.implicitHeight
               radius: Style.cornerRadius

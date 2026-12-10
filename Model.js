@@ -876,11 +876,26 @@ function reopenLabel(r, nowMs) {
   return "Reopen " + (when.indexOf(" ") < 0 ? when : when.slice(0, when.lastIndexOf(" ")))
 }
 
-// The question before reopening a session that ended hours ago.
-function reopenQuestion(r, nowMs) {
+// Seconds since view.reopenable ended: 0 for an end in the future.
+function reopenAgoSec(r, nowMs) {
+  var ms = r ? parseIso(r.end) : NaN
+  if (isNaN(ms)) return 0
+  return Math.max(0, Math.floor((nowMs - ms) / 1000))
+}
+
+// The reopen page's first line: when the session ended and how long ago.
+function reopenEndedLine(r, nowMs) {
   if (!r) return ""
   var today = localDateKey(parseIso(r.end)) === localDateKey(nowMs)
-  return "Reopen the session that ended " + (today ? "at " : "") + whenShort(r.end, nowMs) + "? The time since then stays as a pause."
+  return "The session ended " + (today ? "at " : "") + whenShort(r.end, nowMs) + ", " + fmtDuration(reopenAgoSec(r, nowMs)) + " ago."
+}
+
+// The Track page's recent sessions: a record whose continuation is active
+// is on the live card, not in the list.
+function recentShown(recent, continues) {
+  var rows = recent || []
+  if (!continues) return rows
+  return rows.filter(function(s) { return s.id !== continues.id })
 }
 
 // The review of a reopened session: the record its new time is added to.
@@ -893,7 +908,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     whenShort: whenShort,
     reopenLabel: reopenLabel,
-    reopenQuestion: reopenQuestion,
+    reopenAgoSec: reopenAgoSec,
+    reopenEndedLine: reopenEndedLine,
+    recentShown: recentShown,
     continuesLine: continuesLine,
     billChoices: billChoices,
     carriedLine: carriedLine,

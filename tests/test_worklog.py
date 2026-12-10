@@ -1019,14 +1019,15 @@ class Helper(unittest.TestCase):
         rec = self.ended_session()
         before = self.files()[0]
         offer = self.run_cmd("view", now="2026-10-27T10:30:00Z")["view"]["reopenable"]
-        self.assertEqual((offer["id"], offer["end"], offer["ask"]), (rec["id"], "2026-10-27T10:00:00Z", False))
+        self.assertEqual((offer["id"], offer["end"], offer["workedSec"], offer["ask"]), (rec["id"], "2026-10-27T10:00:00Z", 7200, False))
         v = self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], "--boot-id", "b1", now="2026-10-27T10:30:00Z")["view"]
         self.assertEqual(v["state"], "running")
         self.assertIsNone(v["reopenable"])
         a = self.active()
         self.assertNotEqual(a["session"]["id"], rec["id"])
         self.assertEqual(a["continues"], rec["id"])
-        self.assertEqual(a["session"]["segments"], [{"start": "2026-10-27T10:30:00Z", "end": None}])
+        # The time since the record ended counts as work: the clock goes on from its end.
+        self.assertEqual(a["session"]["segments"], [{"start": "2026-10-27T10:00:00Z", "end": None}])
         self.assertEqual((a["draft"]["summary"], a["draft"]["tags"], a["bootId"]), ("first part", ["a"], "b1"))
         self.assertEqual(v["active"]["continues"], {"id": rec["id"], "billIn": "", "workedSec": 7200, "start": "2026-10-27T08:00:00Z"})
         self.assertEqual(self.files()[0], before)
@@ -1082,15 +1083,54 @@ class Helper(unittest.TestCase):
         self.assertTrue(offer["ask"])
         self.assertFalse(self.run_cmd("view", now="2026-10-27T12:59:00Z")["view"]["reopenable"]["ask"])
         before = self.files()
-        r = self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], now="2026-10-27T13:01:00Z", ok=False)
-        self.assertEqual(r["field"], "confirm")
+        for gap in ([], ["--gap", "work"], ["--gap", "pause"]):
+            r = self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], *gap, now="2026-10-27T13:01:00Z", ok=False)
+            self.assertEqual(r["field"], "confirm")
         self.assertEqual(self.files(), before)
         self.run_cmd("reopen", "--id", offer["id"], "--base", offer["base"], "--confirmed", now="2026-10-27T13:01:00Z")
         self.assertEqual(self.active()["continues"], offer["id"])
 
-    def test_confirm_merges_the_new_time_into_the_record(self):
+    def test_reopen_with_a_pause_starts_now(self):
+        self.ended_session()
+        self.run_cmd("reopen", "--gap", "pause", now="2026-10-27T10:30:00Z")
+        self.assertEqual(self.active()["session"]["segments"], [{"start": "2026-10-27T10:30:00Z", "end": None}])
+
+    def test_reopen_refuses_an_unknown_gap(self):
+        self.ended_session()
+        before = self.files()
+        for bad in ("", "Work", "count", "pause "):
+            r = self.run_cmd("reopen", "--gap", bad, now="2026-10-27T10:30:00Z", ok=False)
+            self.assertEqual(r["field"], "gap", bad)
+        self.assertEqual(self.files(), before)
+
+    def test_confirm_joins_the_time_counted_as_work(self):
         rec = self.ended_session()
         self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:30:00Z")
+        v = self.run_cmd("confirm", "--summary", "both parts", now="2026-10-27T11:31:00Z")["view"]
+        s = self.log()["sessions"]
+        self.assertEqual(len(s), 1)
+        self.assertEqual(s[0]["id"], rec["id"])
+        # One segment: the old 2h, the 30m since and the new hour.
+        self.assertEqual(s[0]["segments"], [{"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T11:30:00Z", "endReason": "stop"}])
+        self.assertEqual((v["recent"][0]["workedSec"], v["recent"][0]["pausedSec"]), (3.5 * 3600, 0))
+        self.assertEqual(v["today"]["workedSec"], 3.5 * 3600)
+
+    def test_confirm_joins_work_then_keeps_a_later_pause(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("pause", now="2026-10-27T10:40:00Z")
+        self.run_cmd("resume", now="2026-10-27T10:50:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        segs = self.log()["sessions"][0]["segments"]
+        self.assertEqual(segs, [
+            {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T10:40:00Z", "endReason": "manual"},
+            {"start": "2026-10-27T10:50:00Z", "end": "2026-10-27T11:00:00Z", "endReason": "stop"}])
+
+    def test_confirm_merges_the_new_time_into_the_record(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", "--gap", "pause", now="2026-10-27T10:30:00Z")
         self.run_cmd("stop", now="2026-10-27T11:30:00Z")
         v = self.run_cmd("confirm", "--summary", "both parts", "--tags", "a,b", now="2026-10-27T11:31:00Z")["view"]
         self.assertFalse(self.has_active())
@@ -1106,9 +1146,22 @@ class Helper(unittest.TestCase):
         self.assertEqual((v["recent"][0]["workedSec"], v["recent"][0]["pausedSec"]), (3 * 3600, 1800))
         self.assertEqual(v["today"]["workedSec"], 3 * 3600)
 
-    def test_totals_during_a_continuation_count_the_record_once(self):
+    def test_totals_during_a_continuation_count_every_second_once(self):
         self.ended_session()
-        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        v = self.run_cmd("reopen", now="2026-10-27T10:30:00Z")["view"]
+        # Running: the record from the ledger, the open segment from its end.
+        self.assertEqual((v["active"]["closedSec"], v["active"]["openStart"]), (0, "2026-10-27T10:00:00Z"))
+        self.assertEqual(v["week"]["workedSec"], 2 * 3600)
+        self.assertEqual(v["today"]["workedSec"], 2 * 3600)
+        v = self.run_cmd("pause", now="2026-10-27T11:00:00Z")["view"]
+        self.assertEqual(v["active"]["closedSec"], 3600)
+        for k in ("week", "month", "today"):
+            self.assertEqual(v[k]["workedSec"], 3 * 3600, k)
+        self.assertEqual(v["trend"][-1]["workedSec"], 3 * 3600)
+
+    def test_totals_during_a_paused_gap_continuation_count_the_record_once(self):
+        self.ended_session()
+        self.run_cmd("reopen", "--gap", "pause", now="2026-10-27T10:30:00Z")
         v = self.run_cmd("pause", now="2026-10-27T11:00:00Z")["view"]
         self.assertEqual(v["active"]["closedSec"], 1800)
         self.assertEqual(v["week"]["workedSec"], 2.5 * 3600)
@@ -1248,7 +1301,9 @@ class Helper(unittest.TestCase):
             self.run_cmd("stop", now=at + "10:00Z")
             self.run_cmd("confirm", now=at + "11:00Z")
         s = self.log()["sessions"][0]
-        self.assertEqual((s["id"], s["merged"], len(s["segments"])), (rec["id"], ids[1:], 7))
+        # Each reopen counted the time since as work: one segment, 08:00 to 16:10.
+        self.assertEqual((s["id"], s["merged"], s["segments"]), (rec["id"], ids[1:], [
+            {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T16:10:00Z", "endReason": "stop"}]))
 
     def test_merged_list_on_file_is_checked(self):
         self.ended_session()
@@ -1277,7 +1332,8 @@ class Helper(unittest.TestCase):
         fresh = self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]["reviewBase"]
         self.assertNotEqual(fresh, base)
         self.run_cmd("confirm", "--base", fresh, now="2026-10-27T11:34:00Z")
-        self.assertEqual(len(self.log()["sessions"][0]["segments"]), 2)
+        self.assertEqual(self.log()["sessions"][0]["segments"], [
+            {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T11:30:00Z", "endReason": "stop"}])
 
     def test_review_of_a_record_deleted_since_is_refused(self):
         rec, sid, saved = self.reopened_and_stopped()
