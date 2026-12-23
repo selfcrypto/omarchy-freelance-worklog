@@ -1029,7 +1029,8 @@ class Helper(unittest.TestCase):
         # The time since the record ended counts as work: the clock goes on from its end.
         self.assertEqual(a["session"]["segments"], [{"start": "2026-10-27T10:00:00Z", "end": None}])
         self.assertEqual((a["draft"]["summary"], a["draft"]["tags"], a["bootId"]), ("first part", ["a"], "b1"))
-        self.assertEqual(v["active"]["continues"], {"id": rec["id"], "billIn": "", "workedSec": 7200, "start": "2026-10-27T08:00:00Z"})
+        self.assertEqual(v["active"]["continues"], {"id": rec["id"], "billIn": "", "workedSec": 7200,
+                                                    "start": "2026-10-27T08:00:00Z", "end": "2026-10-27T10:00:00Z"})
         self.assertEqual(self.files()[0], before)
 
     def test_reopen_refused_unless_idle(self):

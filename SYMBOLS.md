@@ -123,7 +123,7 @@ A text field without an editable Qt text control. It draws plain Text and
 - function hitAt L538: the caret shows at the end of its line: { pos, upstream }.
 - function positionAt L544
 
-## Model.js (981 lines)
+## Model.js (995 lines)
 Pure helpers shared by Service.qml, Panel.qml and the editor: formatting,
 - const DAY_NAMES L6
 - const MONTH_NAMES L7
@@ -208,16 +208,17 @@ Pure helpers shared by Service.qml, Panel.qml and the editor: formatting,
 - function rowInstant L757: midnight or for days), so only its minutes are compared.
 - const OVERNIGHT_MAX_SEC L768: its day.
 - function rowStartDate L769
-- function checkRows L785: first, last }.
-- function parseTags L839
-- function clip L849
-- function firstLine L854
-- function whenShort L861: "Mon 18:20" within the week before, "26 Oct 18:20" earlier.
-- function reopenLabel L873: else the day alone, so the button fits beside Start and Add time.
-- function reopenAgoSec L880: Seconds since view.reopenable ended: 0 for an end in the future.
-- function reopenEndedLine L887: The reopen page's first line: when the session ended and how long ago.
-- function recentShown L895: is on the live card, not in the list.
-- function continuesLine L902: The review of a reopened session: the record its new time is added to.
+- function checkRows L788: joined is the row that joins the record or -1, dropped how many were left out.
+- function droppedLine L847: The form's word on the segments it leaves out.
+- function parseTags L852
+- function clip L862
+- function firstLine L867
+- function whenShort L874: "Mon 18:20" within the week before, "26 Oct 18:20" earlier.
+- function reopenLabel L886: else the day alone, so the button fits beside Start and Add time.
+- function reopenAgoSec L893: Seconds since view.reopenable ended: 0 for an end in the future.
+- function reopenEndedLine L900: The reopen page's first line: when the session ended and how long ago.
+- function recentShown L908: is on the live card, not in the list.
+- function continuesLine L915: The review of a reopened session: the record its new time is added to.
 
 ## Panel.qml (3486 lines)
 Worklog: a bar pill (the running clock) with a panel of seven pages.
@@ -455,7 +456,7 @@ Worklog service: the one owner of the session state. The shell loads it
 - function idleChanged L561
 - property dataDir L584: Same lookup as the helper's data_dir().
 
-## SessionEditor.qml (754 lines)
+## SessionEditor.qml (761 lines)
 The session form: what was done, tags, the work segments and their totals,
 - property mode L24
 - property foreground L25
@@ -481,35 +482,37 @@ The session form: what was done, tags, the work segments and their totals,
 - property hoverFill L56
 - property canRunOn L58: Only with no session live: the running segment becomes the timer.
 - property liveState L60: The state a live session was in when the form opened ("running", "paused").
-- property mustRunOn L61
-- property allowOpen L62
-- property revision L64
-- property check L65
-- property runsOn L66
-- property summaryText L67
-- property tagsText L68
-- signal submitted L70
-- signal cancelled L71
-- signal destroyRequested L72
-- signal draftEdited L73
-- signal escapePressed L74
-- function rowsArray L78
-- function load L87
-- function cancelDraft L107: was replaced, confirmed or discarded. flushDraft returns what it sent.
-- function flushDraft L108
-- function loadDraft L118: this review sent before loading again. tags: a list or the field's text.
-- function loadNew L126: 09:00 to 10:00 on that day.
-- function focusSummary L139: Delayed: the panel's own focus prime lands on its key catcher first.
-- function setRow L146
-- function addRow L152
-- function removeRow L171
-- function shiftDate L177
-- function minutesNow L183
-- function submit L189
-- function addTag L198
-- function fieldKey L207: form, Tab walks the fields (plain Tab would otherwise reach the panel).
-- component Caption L223
-- component Chip L230
+- property joinEnd L63: starts there is counted whatever its length.
+- property mustRunOn L64
+- property allowOpen L65
+- property revision L67
+- property check L68
+- property runsOn L69
+- property totalsLine L72: now moved to the day before) names that day.
+- property summaryText L82
+- property tagsText L83
+- signal submitted L85
+- signal cancelled L86
+- signal destroyRequested L87
+- signal draftEdited L88
+- signal escapePressed L89
+- function rowsArray L93
+- function load L102
+- function cancelDraft L123: was replaced, confirmed or discarded. flushDraft returns what it sent.
+- function flushDraft L124
+- function loadDraft L134: this review sent before loading again. tags: a list or the field's text.
+- function loadNew L142: 09:00 to 10:00 on that day.
+- function focusSummary L155: Delayed: the panel's own focus prime lands on its key catcher first.
+- function setRow L162
+- function addRow L168
+- function removeRow L187
+- function shiftDate L193
+- function minutesNow L199
+- function submit L205
+- function addTag L214
+- function fieldKey L223: form, Tab walks the fields (plain Tab would otherwise reach the panel).
+- component Caption L239
+- component Chip L246
 
 ## TimeField.qml (55 lines)
 An HH:MM field for the session editor, on KeyField (no editable Qt text
@@ -557,25 +560,27 @@ HelperRunner against fake helpers (sh one-liners). Each case logs one line
 - property slow L18
 - property cases L20
 
-## tests/model.test.js (593 lines)
+## tests/model.test.js (626 lines)
 Model.js: TZ=Europe/Madrid node --test tests
 - const NOW L7
 - function pkg L9
 - function view L16
+- const RECORD_END L269: A record that ended at 11:00:00, reopened with the time since as work.
+- const JOINED L270
 
-## tests/panel/run.py (736 lines)
+## tests/panel/run.py (787 lines)
 Panel forms across a close: the real Panel.qml under qs, offscreen, with a
-- const REPO L54
-- const SHELL L55
-- const KEYBOARD_PANEL L59
-- const SHELL_QML L83
-- const SERVICE_RUN L335
-- const SERVICE_SHELL L345
-- def service_checks(p, views) L382
-- const BOTH_RUN L411
-- const BOTH_SHELL L437
-- def both_checks(p, views) L519
-- def main() L546
+- const REPO L58
+- const SHELL L59
+- const KEYBOARD_PANEL L63
+- const SHELL_QML L87
+- const SERVICE_RUN L355
+- const SERVICE_SHELL L365
+- def service_checks(p, views) L402
+- const BOTH_RUN L431
+- const BOTH_SHELL L457
+- def both_checks(p, views) L539
+- def main() L566
 
 ## tests/paste/copy.qml (14 lines)
 KeyField's copy and cut (bin/wl-copy records them; WLCOPY_FAIL makes it
@@ -638,13 +643,13 @@ Companies, contract periods and billing cycles (v2):
 - def seg(start, end) L33
 - class Companies L37 [setUp, tearDown, run_cmd, log, add, terms, company, month, figures, test_migration_from_v1, test_newer_version_refused_and_left_alone, test_cycle_bounds, test_terms_in_force_and_uncontracted, test_partial_first_month_under_calendar_cycles, test_mid_cycle_change_prorated, test_fee_change_does_not_alter_past_cycles, test_hourly_company, test_company_scoping, test_cycle_boundaries, test_start_uses_current_company, test_archive_rules, test_last_company_cannot_be_deleted, test_company_validation, test_session_company_edit, test_reports, test_report_split_and_uncontracted, test_extra_hours_billed_or_waived, test_extra_hour_rate_of_one_cycle, test_stored_cycle_rates_are_checked, test_extra_hour_rate_defaults_to_the_standard_rate, test_report_splits_a_session_over_a_terms_change, test_currency_changes_only_on_a_cycle_start, test_migration_counts_a_pending_v1_session, test_unknown_company_in_a_v2_active_file_is_refused, test_stored_numbers_must_be_numbers, test_markdown_report_escapes_the_data, test_money_rounds_half_up_like_the_panel, test_moving_terms_onto_other_terms_is_refused, test_a_report_set_shares_one_name, test_fresh_install_defaults_are_neutral, test_load_validation_companies, test_half_cent_vat_rounds_up, test_report_keeps_a_fractional_vat_rate, test_resume_cannot_overlap_a_confirmed_session_or_start_later, test_month_lists_a_session_on_every_day_it_has_work, carry, test_session_billed_in_the_next_cycle, test_carried_hours_count_for_the_extra_hours, test_bill_in_is_checked_and_kept_only_when_it_moves_the_session, test_report_of_a_cycle_with_carried_sessions, test_stale_company_forms_are_refused, test_every_accepted_write_leaves_files_readable, test_stored_month_keys_are_ascii, test_reopen_keeps_the_billed_cycle, test_review_of_a_continuation_keeps_a_cycle_moved_since, test_reopen_refused_for_an_archived_company]
 
-## tests/test_worklog.py (1376 lines)
+## tests/test_worklog.py (1377 lines)
 Data layer tests: python3 -m unittest discover -s tests
 - const FIXTURE_TERMS L13
 - const HELPER L15
 - class Helper L18 [setUp, tearDown, run_cmd, log, has_active, active, test_full_cycle, test_commands_in_wrong_state_are_no_ops, test_start_while_paused_resumes, test_idle_pause_back_dated_and_clamped, test_unpause_counts_the_gap_as_work, test_back_from_review, test_confirm_without_args_uses_the_draft, test_discard, test_discard_spares_a_session_that_replaced_its_own, test_discard_of_its_own_session_survives_a_pause, test_review_autosave_and_back_spare_a_replacement, test_stale_away_prompt_changes_nothing, test_old_prompt_never_answers_a_later_pause_of_the_same_segment, test_pause_identity_of_an_active_file_without_pause_id, test_draft_survives, test_start_with_earlier_segments, test_start_with_closed_last_segment_refused, test_recover_same_boot_fresh_heartbeat, test_recover_stale_heartbeat, test_recover_other_boot, test_recover_keeps_review, test_midnight_split, test_dst_weekend_counts_real_seconds, test_week_figures, test_trend_has_eight_weeks_oldest_first, test_month_and_money, test_money_over_the_package, test_legacy_settings_seed_the_first_company, test_validation, test_overlap_with_other_session_and_running, test_short_segments_dropped_at_confirm, test_empty_session_cannot_be_confirmed, test_confirm_with_edited_segments, test_update_delete_and_sorting, test_sessions_by_week_and_month, test_backup_once_per_day, test_corrupt_log_moved_aside, test_concurrent_writers, test_export_week, test_export_month_spanish_rounded_with_discount, test_confirm_retried_after_a_cut_does_not_duplicate, test_recover_drops_an_already_confirmed_active, test_export_clips_sessions_to_the_period, test_unpause_after_restart_keeps_the_counted_time, test_resume_refreshes_the_heartbeat, test_unpause_refuses_an_overlap, test_malformed_session_answers_in_json_and_keeps_the_file, test_group_writable_data_dir_is_tightened, test_csv_cells_never_start_a_formula, test_interrupted_backup_leaves_no_daily_backup, helper, test_stdin_arguments_stay_off_the_command_line, test_bad_stdin_arguments_are_refused, test_command_line_arguments_still_work, test_refusals_never_echo_a_tag, base, files, test_edit_active_moves_a_running_start_earlier, test_edit_active_keeps_a_paused_session_paused, stale_save, test_stale_form_cannot_undo_a_pause, test_stale_form_cannot_erase_later_work, test_stale_form_cannot_land_on_a_new_session, test_stale_form_refused_after_a_draft_or_company_change, test_stale_review_cannot_drop_later_work, test_stale_review_cannot_confirm_a_new_session, test_review_base_ignores_its_own_draft, test_stale_edit_cannot_overwrite_a_newer_edit, test_stale_delete_cannot_remove_a_newer_edit, test_a_heartbeat_does_not_make_a_form_stale, test_edit_active_writes_the_draft_with_the_times, test_edit_active_refused_saves_nothing, test_edit_active_keeps_the_shape_of_the_state, test_edit_active_keeps_short_and_empty_segments, test_edit_active_time_ahead_of_now_is_stored_as_now, test_confirm_drops_an_empty_segment, test_a_session_of_empty_segments_stays_refused_at_confirm, test_a_ledger_over_the_bound_is_refused_and_left_alone, test_old_sessions_leave_the_view_figures_alone, test_a_fifo_at_the_ledger_path_is_refused_without_hanging, test_a_dangling_link_at_a_report_name_is_skipped, test_the_answer_is_ascii_whatever_the_text, test_a_save_past_the_bound_is_refused_and_the_session_still_stops, test_a_fifo_at_the_lock_path_is_refused_without_hanging, test_old_sessions_leave_the_month_page_alone, ended_session, test_reopen_starts_a_new_session_and_leaves_the_record, test_reopen_refused_unless_idle, test_reopen_takes_the_session_that_ended_last, test_stale_reopen_refused, test_reopen_past_three_hours_asks_first, test_reopen_with_a_pause_starts_now, test_reopen_refuses_an_unknown_gap, test_confirm_joins_the_time_counted_as_work, test_confirm_joins_work_then_keeps_a_later_pause, test_confirm_keeps_a_joined_extension_under_a_minute, test_confirm_keeps_a_joined_extension_under_a_minute_before_a_pause, test_confirm_drops_a_separate_extension_under_a_minute, test_confirm_merges_the_new_time_into_the_record, test_totals_during_a_continuation_count_every_second_once, test_totals_during_a_paused_gap_continuation_count_the_record_once, test_discard_of_a_continuation_leaves_the_record_as_it_was, test_continuation_of_a_deleted_record_confirms_as_a_new_one, test_merged_confirm_retried_after_a_cut_does_not_merge_twice, test_continues_survives_the_live_commands, test_merged_confirm_still_refuses_an_overlap, reopened_and_stopped, restore_active, test_edited_merge_cut_is_finished_by_recover, test_edited_merge_cut_retried_merges_once, test_review_rows_on_the_record_are_refused_and_kept, test_merged_ids_kept_to_the_last_five, test_merged_list_on_file_is_checked, test_review_of_a_record_changed_since_is_refused, test_review_of_a_record_deleted_since_is_refused]
 
-## worklog.py (2816 lines)
+## worklog.py (2817 lines)
 Worklog data helper: the only writer of the worklog files.
 - const VERSION L47
 - const MIN_SEGMENT_SEC L48
@@ -734,91 +739,91 @@ Worklog data helper: the only writer of the worklog files.
 - def session_row(s, now) L1216
 - def recent_tags(store) L1237
 - def build_view(store, now) L1248
-- def edit_base(active) L1334: Fingerprint of what the session form shows. A save carrying an older one
-- def fingerprint(value) L1343
-- def review_base(store) L1347: Fingerprint of what the review confirms: the session, its times and
-- def session_base(s) L1361: Fingerprint of a saved session as its edit form loaded it.
-- def company_base(c) L1366: Fingerprint of what the company and terms forms show. Waived cycles,
-- def check_base(args, base, what, field) L1372: A form carrying an older fingerprint is refused: the record changed
-- def check_active_id(store, args, error) L1379: --id: the session a dialog or form asked about. Another session active by
-- const PAUSE_CHANGED L1386
-- def start_pause(active) L1389: Every transition into paused gets a new pauseId: Count as work reopens
-- def pause_id(active) L1397: The identity of the pause in force, None when not paused. An
-- def end_pause(active, state) L1407
-- def check_pause(store, args) L1412: --id and --pause: the session and pause (pause_id) an away prompt asked
-- def need_state(store) L1425
-- def close_open(store, at, reason) L1432
-- def cmd_start(store, args, now) L1441
-- const REOPEN_ASK_SEC L1474
-- const REOPEN_CHANGED L1475
-- def last_end(s) L1478
-- def newest_session(store) L1482: The session whose work ended last, across companies. Never the last
-- def reopen_target(store, now) L1488: The session Reopen would continue, or None: idle, a session ended in the
-- def continues_id(active) L1502: The id of the confirmed session a running continuation adds to, or None.
-- const REOPEN_GAPS L1508
-- def cmd_reopen(store, args, now) L1511: Continue the session that ended last: a new running session that holds
-- const MERGED_KEEP L1552
-- def merged_into(store) L1555: The record when the active continuation was merged into it already: a
-- def find_continued(store) L1565
-- def cmd_pause(store, args, now) L1570
-- def cmd_resume(store, args, now) L1580
-- def cmd_unpause(store, args, now) L1599: Count the pause as work: the last segment runs on as if never closed.
-- def cmd_stop(store, args, now) L1614
-- def cmd_back(store, args, now) L1625: --id: the session the review loaded; another one ending by now is refused.
-- def set_draft(active, summary, tags) L1636
-- def cmd_draft(store, args, now) L1644: --id: the session the review loaded. Its autosave never lands on a
-- def cmd_edit_active(store, args, now) L1652
-- def session_company(store, args, default) L1682: --company for a confirmed session: any active company, or the one the
-- def cmd_confirm(store, args, now) L1693
-- def confirm_continuation(store, args, now, record) L1731: Merge a reopened session's new time into the record it continues: the
-- def cmd_discard(store, args, now) L1768: --id: the session a confirmation asked about. Another session active by
-- def cmd_heartbeat(store, args, now) L1776
-- def cmd_recover(store, args, now) L1783: Service start: a running session whose heartbeat is stale, or from
-- def cmd_announce(store, args, now) L1811
-- def find_session(store, sid) L1817
-- def cmd_add(store, args, now) L1824
-- def cmd_update(store, args, now) L1844
-- def cmd_delete(store, args, now) L1860: --base: the row a delete dialog opened on. A session corrected since
-- def check_name_free(store, name, skip_id) L1870
-- def cmd_company(store, args, now) L1876
-- def check_currency_cuts(company) L1938: A cycle bills in one currency: a period that changes the currency must
-- def cmd_overage(store, args, now) L1948: The hours over the package in one cycle: waive them, bill them again,
-- def cmd_contract(store, args, now) L1979
-- def sessions_in(store, first, last, now, company) L2012
-- def cmd_sessions(store, args, now, cfg) L2025
-- def month_key_arg(value, company, today) L2036
-- def cmd_month(store, args, now) L2043: The month page: one company's cycle, or a calendar month for all.
-- const TEXT L2133
-- def fmt_duration(sec) L2235
-- def fmt_money(value, lang, currency) L2246: 1.600,00 €: Spanish separators in both report languages, as the
-- def fmt_number(value, lang, digits) L2253
-- def fmt_rate(value, lang) L2257: A VAT rate as given: 21, 7,5, 10,25 (no rounding to whole points).
-- def ordinal(n) L2262
-- def day_label(d, t) L2270
-- def short_day(d, t, year) L2274
-- def span_label(a, b, t) L2279
-- def rounded(sec, rounding_min) L2287
-- def slug(name) L2294
-- def export_rows(sessions, now, rounding_min, period_start, period_end, names, carried) L2298: One row per session, its segments clipped to the period, so a session
-- def row_parts(row, parts, now, carried_part) L2330: A row's (rounded) seconds split over the terms parts by where its
-- def csv_text(value) L2346: A cell a spreadsheet shows as text, never runs as a formula.
-- def write_csv(path, rows) L2352
-- def summary_lines(text) L2363: The summary's lines as written, trimmed, blank lines dropped, joined by
-- def terms_text(terms, t, lang) L2369
-- def cycle_text(cycle_day, t) L2378
-- def table_rows(rows, t, with_company) L2384
-- def month_report(company, fig, rows, cfg, now) L2396: The monthly report of one company as plain parts: title, terms lines,
-- def week_report(company, monday, rows, cfg, now, with_company) L2506
-- def md_escape(text) L2528: Plain text in Markdown: no markup, links, images or raw HTML from the
-- def render_markdown(rep) L2534
-- const HTML_PAGE L2559
-- def render_html(rep) L2597
-- def write_report(out_dir, stem, rep, rows, cfg) L2631: The CSV, Markdown and HTML of one report under one free name: a
-- def cmd_export(store, args, now, cfg) L2654
-- const MUTATING L2701
-- const LOG_WRITERS L2708
-- def parser() L2711
-- def run(argv) L2743
-- const MAX_STDIN L2775
-- def stdin_argv() L2778: `worklog.py --stdin`: the arguments as a JSON list of strings on stdin.
-- def main(argv) L2794
+- def edit_base(active) L1335: Fingerprint of what the session form shows. A save carrying an older one
+- def fingerprint(value) L1344
+- def review_base(store) L1348: Fingerprint of what the review confirms: the session, its times and
+- def session_base(s) L1362: Fingerprint of a saved session as its edit form loaded it.
+- def company_base(c) L1367: Fingerprint of what the company and terms forms show. Waived cycles,
+- def check_base(args, base, what, field) L1373: A form carrying an older fingerprint is refused: the record changed
+- def check_active_id(store, args, error) L1380: --id: the session a dialog or form asked about. Another session active by
+- const PAUSE_CHANGED L1387
+- def start_pause(active) L1390: Every transition into paused gets a new pauseId: Count as work reopens
+- def pause_id(active) L1398: The identity of the pause in force, None when not paused. An
+- def end_pause(active, state) L1408
+- def check_pause(store, args) L1413: --id and --pause: the session and pause (pause_id) an away prompt asked
+- def need_state(store) L1426
+- def close_open(store, at, reason) L1433
+- def cmd_start(store, args, now) L1442
+- const REOPEN_ASK_SEC L1475
+- const REOPEN_CHANGED L1476
+- def last_end(s) L1479
+- def newest_session(store) L1483: The session whose work ended last, across companies. Never the last
+- def reopen_target(store, now) L1489: The session Reopen would continue, or None: idle, a session ended in the
+- def continues_id(active) L1503: The id of the confirmed session a running continuation adds to, or None.
+- const REOPEN_GAPS L1509
+- def cmd_reopen(store, args, now) L1512: Continue the session that ended last: a new running session that holds
+- const MERGED_KEEP L1553
+- def merged_into(store) L1556: The record when the active continuation was merged into it already: a
+- def find_continued(store) L1566
+- def cmd_pause(store, args, now) L1571
+- def cmd_resume(store, args, now) L1581
+- def cmd_unpause(store, args, now) L1600: Count the pause as work: the last segment runs on as if never closed.
+- def cmd_stop(store, args, now) L1615
+- def cmd_back(store, args, now) L1626: --id: the session the review loaded; another one ending by now is refused.
+- def set_draft(active, summary, tags) L1637
+- def cmd_draft(store, args, now) L1645: --id: the session the review loaded. Its autosave never lands on a
+- def cmd_edit_active(store, args, now) L1653
+- def session_company(store, args, default) L1683: --company for a confirmed session: any active company, or the one the
+- def cmd_confirm(store, args, now) L1694
+- def confirm_continuation(store, args, now, record) L1732: Merge a reopened session's new time into the record it continues: the
+- def cmd_discard(store, args, now) L1769: --id: the session a confirmation asked about. Another session active by
+- def cmd_heartbeat(store, args, now) L1777
+- def cmd_recover(store, args, now) L1784: Service start: a running session whose heartbeat is stale, or from
+- def cmd_announce(store, args, now) L1812
+- def find_session(store, sid) L1818
+- def cmd_add(store, args, now) L1825
+- def cmd_update(store, args, now) L1845
+- def cmd_delete(store, args, now) L1861: --base: the row a delete dialog opened on. A session corrected since
+- def check_name_free(store, name, skip_id) L1871
+- def cmd_company(store, args, now) L1877
+- def check_currency_cuts(company) L1939: A cycle bills in one currency: a period that changes the currency must
+- def cmd_overage(store, args, now) L1949: The hours over the package in one cycle: waive them, bill them again,
+- def cmd_contract(store, args, now) L1980
+- def sessions_in(store, first, last, now, company) L2013
+- def cmd_sessions(store, args, now, cfg) L2026
+- def month_key_arg(value, company, today) L2037
+- def cmd_month(store, args, now) L2044: The month page: one company's cycle, or a calendar month for all.
+- const TEXT L2134
+- def fmt_duration(sec) L2236
+- def fmt_money(value, lang, currency) L2247: 1.600,00 €: Spanish separators in both report languages, as the
+- def fmt_number(value, lang, digits) L2254
+- def fmt_rate(value, lang) L2258: A VAT rate as given: 21, 7,5, 10,25 (no rounding to whole points).
+- def ordinal(n) L2263
+- def day_label(d, t) L2271
+- def short_day(d, t, year) L2275
+- def span_label(a, b, t) L2280
+- def rounded(sec, rounding_min) L2288
+- def slug(name) L2295
+- def export_rows(sessions, now, rounding_min, period_start, period_end, names, carried) L2299: One row per session, its segments clipped to the period, so a session
+- def row_parts(row, parts, now, carried_part) L2331: A row's (rounded) seconds split over the terms parts by where its
+- def csv_text(value) L2347: A cell a spreadsheet shows as text, never runs as a formula.
+- def write_csv(path, rows) L2353
+- def summary_lines(text) L2364: The summary's lines as written, trimmed, blank lines dropped, joined by
+- def terms_text(terms, t, lang) L2370
+- def cycle_text(cycle_day, t) L2379
+- def table_rows(rows, t, with_company) L2385
+- def month_report(company, fig, rows, cfg, now) L2397: The monthly report of one company as plain parts: title, terms lines,
+- def week_report(company, monday, rows, cfg, now, with_company) L2507
+- def md_escape(text) L2529: Plain text in Markdown: no markup, links, images or raw HTML from the
+- def render_markdown(rep) L2535
+- const HTML_PAGE L2560
+- def render_html(rep) L2598
+- def write_report(out_dir, stem, rep, rows, cfg) L2632: The CSV, Markdown and HTML of one report under one free name: a
+- def cmd_export(store, args, now, cfg) L2655
+- const MUTATING L2702
+- const LOG_WRITERS L2709
+- def parser() L2712
+- def run(argv) L2744
+- const MAX_STDIN L2776
+- def stdin_argv() L2779: `worklog.py --stdin`: the arguments as a JSON list of strings on stdin.
+- def main(argv) L2795

@@ -265,6 +265,39 @@ test("a live session keeps every segment, seconds included", () => {
   assert.strictEqual(M.checkRows(M.rowsFromSegments(segs), NOW, true).segments.length, 1)
 })
 
+// A record that ended at 11:00:00, reopened with the time since as work.
+const RECORD_END = "2026-10-27T10:00:00Z"
+const JOINED = { start: RECORD_END, end: "2026-10-27T10:00:40Z", endReason: "manual" }
+
+test("a reopened session's lone segment under a minute that joins the record is kept", () => {
+  const r = M.checkRows(M.rowsFromSegments([JOINED]), NOW, false, "", RECORD_END)
+  assert.strictEqual(r.error, "")
+  assert.deepStrictEqual(r.segments, [JOINED])
+  assert.deepStrictEqual([r.workedSec, r.joined, r.dropped], [40, 0, 0])
+})
+
+test("a segment under a minute that joins the record is kept before a longer one", () => {
+  const later = { start: "2026-10-27T10:30:00Z", end: "2026-10-27T11:00:00Z", endReason: "stop" }
+  const r = M.checkRows(M.rowsFromSegments([JOINED, later]), NOW, false, "", RECORD_END)
+  assert.strictEqual(r.error, "")
+  assert.deepStrictEqual(r.segments, [JOINED, later])
+  assert.deepStrictEqual([r.workedSec, r.joined, r.dropped], [1840, 0, 0])
+})
+
+test("a separate segment under a minute is left out and counted as such", () => {
+  const short = { start: "2026-10-27T10:10:00Z", end: "2026-10-27T10:10:30Z", endReason: "manual" }
+  const later = { start: "2026-10-27T10:30:00Z", end: "2026-10-27T11:00:00Z", endReason: "stop" }
+  const r = M.checkRows(M.rowsFromSegments([JOINED, short, later]), NOW, false, "", RECORD_END)
+  assert.deepStrictEqual(r.segments, [JOINED, later])
+  assert.strictEqual(r.dropped, 1)
+  assert.strictEqual(M.droppedLine(r.dropped), "1 segment under a minute not counted")
+  assert.strictEqual(M.droppedLine(2), "2 segments under a minute not counted")
+  assert.strictEqual(M.droppedLine(0), "")
+  // Alone, or with no record that ends where it starts, there is nothing to record.
+  assert.match(M.checkRows(M.rowsFromSegments([short]), NOW, false, "", RECORD_END).error, /under a minute/)
+  assert.match(M.checkRows(M.rowsFromSegments([JOINED]), NOW, false, "", "").error, /under a minute/)
+})
+
 test("a new row starts on the first minute free after the last end", () => {
   const rows = M.rowsFromSegments([{ start: "2026-10-27T09:00:00Z", end: "2026-10-27T10:14:37Z", endReason: "manual" }])
   assert.strictEqual(M.rowNextMinute(rows[0]), rows[0].to + 1)

@@ -184,7 +184,7 @@ Panel {
       reviewDraft = JSON.stringify(view.active.draft)
       // A continuation keeps the cycle its record is billed in.
       editor.load(Model.rowsFromSegments(view.active.segments), view.active.draft.summary, view.active.draft.tags, view.active.company || svc.currentCompany,
-        view.active.continues ? view.active.continues.billIn : "")
+        view.active.continues ? view.active.continues.billIn : "", view.active.continues ? view.active.continues.end : "")
       if (again && sent) editor.loadDraft(sent.summary, sent.tags)
       Qt.callLater(editor.focusSummary)
       return
@@ -1768,7 +1768,7 @@ Panel {
           if (root.page === "history") return root.history
             ? root.history.key.replace("-", " ") + " · " + Model.weekRange(root.history.first) + " · " + Model.fmtDuration(root.history.figures.workedSec)
             : "Loading…"
-          // The form's total: segments under a minute are left out.
+          // The form's total, without the segments it leaves out.
           if (root.page === "review") return (editor.check.error ? "Nothing to record" : Model.fmtDuration(editor.check.workedSec) + " worked")
             + " · " + Model.dayLabel(Model.localDateKey(Date.parse(root.activeSince || root.view.now)))
           if (root.page === "reopen") return root.reopenShown ? "Ended " + Model.whenShort(root.reopenShown.end, root.nowMs) + " · " + Model.fmtDuration(Model.reopenAgoSec(root.reopenShown, root.nowMs)) + " ago" : ""

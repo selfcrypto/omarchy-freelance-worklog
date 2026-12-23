@@ -58,12 +58,27 @@ Item {
   property bool canRunOn: true
   // The state a live session was in when the form opened ("running", "paused").
   property string liveState: ""
+  // The end of the record a reopened session adds to; a first segment that
+  // starts there is counted whatever its length.
+  property string joinEnd: ""
   readonly property bool mustRunOn: mode === "live" && liveState === "running"
   readonly property bool allowOpen: (mode === "new" && canRunOn) || mustRunOn
 
   property int revision: 0
-  readonly property var check: { revision; nowMs; return Model.checkRows(rowsArray(), nowMs, allowOpen, mode === "live" ? liveState : "") }
+  readonly property var check: { revision; nowMs; return Model.checkRows(rowsArray(), nowMs, allowOpen, mode === "live" ? liveState : "", joinEnd) }
   readonly property bool runsOn: { revision; return rowModel.count > 0 && rowModel.get(rowModel.count - 1).open === true }
+  // Totals, live. A start on another day than the page's (a start ahead of
+  // now moved to the day before) names that day.
+  readonly property string totalsLine: {
+    if (check.error) return ""
+    var firstDay = Model.localDateKey(Model.parseIso(check.first))
+    var pageDay = rowModel.count > 0 ? rowModel.get(0).date : firstDay
+    return Model.fmtDuration(check.workedSec) + " worked · "
+      + Model.fmtDuration(check.pausedSec) + " paused · "
+      + (firstDay !== pageDay ? Model.dayLabel(firstDay) + " " : "")
+      + Model.localHM(check.first) + " – " + (check.last ? Model.localHM(check.last) : "now")
+      + (check.dropped ? " · " + Model.droppedLine(check.dropped) : "")
+  }
   readonly property string summaryText: summaryEdit.text
   readonly property string tagsText: tagsField.text
 
@@ -84,10 +99,11 @@ Item {
     return out
   }
 
-  function load(rows, summary, tags, companyId, billed) {
+  function load(rows, summary, tags, companyId, billed, recordEnd) {
     if (companyId !== undefined) company = companyId
     billIn = billed || ""
     billOther = billIn !== ""
+    joinEnd = recordEnd || ""
     rowModel.clear()
     for (var i = 0; i < rows.length; i++)
       rowModel.append({ date: rows[i].date, from: rows[i].from, to: rows[i].to, open: !!rows[i].open, endReason: rows[i].endReason || "",
@@ -517,7 +533,7 @@ Item {
               readonly property string otherDay: { editor.revision; return index > 0 && date !== rowModel.get(0).date ? Model.dayLabel(date) : "" }
               readonly property int seconds: {
                 editor.revision
-                var c = Model.checkRows([{ date: date, from: from, to: to, open: open, startIso: startIso, endIso: endIso }], editor.nowMs, true)
+                var c = Model.checkRows([{ date: date, from: from, to: to, open: open, startIso: startIso, endIso: endIso }], editor.nowMs, true, "paused")
                 return c.error ? 0 : c.workedSec
               }
               width: segmentRows.width
@@ -619,7 +635,8 @@ Item {
                   // The hours, why the segment ended when it paused on its own
                   // (lock, idle...), and the day of a later row on another day.
                   // Narrow rows lose the end first: the day, then the reason.
-                  text: (segRow.seconds < 60 && !segRow.open ? "not counted" : Model.fmtDuration(segRow.seconds))
+                  text: (segRow.seconds >= 60 || segRow.open ? Model.fmtDuration(segRow.seconds)
+                    : (editor.check.joined === segRow.index ? segRow.seconds + "s" : "not counted"))
                     + (segRow.endReason !== "" && segRow.endReason !== "edited" && segRow.endReason !== "stop" && !segRow.open ? " · " + segRow.endReason : "")
                     + (segRow.startDay !== "" ? " · " + segRow.startDay : "")
                     + (segRow.otherDay !== "" ? " · " + segRow.otherDay : "")
@@ -673,22 +690,12 @@ Item {
         }
       }
 
-      // Totals, live. A start on another day than the page's (a start ahead of
-      // now moved to the day before) names that day; this line wraps, so it
-      // shows at any width.
+      // This line wraps, so it shows at any width.
       Text {
         width: parent.width
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.WordWrap
-        text: {
-          if (editor.check.error) return ""
-          var firstDay = Model.localDateKey(Model.parseIso(editor.check.first))
-          var pageDay = rowModel.count > 0 ? rowModel.get(0).date : firstDay
-          return Model.fmtDuration(editor.check.workedSec) + " worked · "
-            + Model.fmtDuration(editor.check.pausedSec) + " paused · "
-            + (firstDay !== pageDay ? Model.dayLabel(firstDay) + " " : "")
-            + Model.localHM(editor.check.first) + " – " + (editor.check.last ? Model.localHM(editor.check.last) : "now")
-        }
+        text: editor.totalsLine
         textFormat: Text.PlainText
         color: editor.dim
         font.family: editor.fontFamily

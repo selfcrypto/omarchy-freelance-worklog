@@ -29,6 +29,10 @@ Checks:
   the page opened on with the confirmation and their gap (work, pause), a
   refusal reaches a toast and Track; Esc sends nothing; a session that ended
   under a minute ago reopens at once with the time counted as work
+- the review of a reopened session keeps a segment under a minute that joins
+  the record, alone or before a longer one, leaves a separate one out and says
+  so; the real helper stores for the rows the panel sent what it stores for
+  the whole session
 - the pill shows a continuation's time with its record's and its start, as
   the live card; Recent leaves out the continued record
 - the real Service.qml (its helper calls intercepted): an away answer carries
@@ -140,7 +144,9 @@ ShellRoot {
       if (done) done({ ok: false, error: "The session changed. Nothing was reopened.", field: "changed" })
     }
     function serviceFor(id) { return svc }
+    property bool logSegments: false
     function confirm(summary, tags, segments, done, company, billIn, base) {
+      if (logSegments) { console.log("PROBE segments", JSON.stringify(segments)); return }
       console.log("PROBE confirm rows", segments.length, "base", base === test.views.ended.active.reviewBase ? "current" : "other")
     }
     function updateSession(id, segments, summary, tags, done, company, billIn, base) {
@@ -323,7 +329,21 @@ ShellRoot {
       }
       // The pill and the live card show a continuation with its record's time.
       if (step === 46) { svc.sessionSec = 600; console.log("PROBE pill", panel.pillLabel, "since", panel.shownSince === svc.view.active.continues.start) }
-      if (step === 47) { svc.view = test.views.running; console.log("PROBE running offered", panel.canReopen); Qt.quit() }
+      if (step === 47) { svc.view = test.views.running; console.log("PROBE running offered", panel.canReopen) }
+      // Reopened sessions with segments under a minute, through the review.
+      if (step === 48) {
+        // The fake confirm and update never answered: the form still waits.
+        panel.probeEditor.busy = false
+        svc.logSegments = true; svc.nowMs = Date.parse("2026-11-25T18:00:00Z")
+        svc.view = test.views.joinShort; panel.go("review")
+        console.log("PROBE totals", panel.probeEditor.totalsLine); panel.probeEditor.submit()
+        panel.go("track")
+      }
+      if (step === 49) {
+        svc.view = test.views.joinMixed; panel.go("review"); panel.probeEditor.busy = false
+        console.log("PROBE totals", panel.probeEditor.totalsLine); panel.probeEditor.submit()
+        Qt.quit()
+      }
     }
   }
 }
@@ -551,7 +571,7 @@ def main():
                    QT_QPA_PLATFORM="offscreen", XDG_RUNTIME_DIR=str(p / "runtime"))
 
         def helper(at, *args, key="view"):
-            env["WORKLOG_NOW"] = "2026-11-25T" + at + ":00Z"
+            env["WORKLOG_NOW"] = "2026-11-25T" + (at if at.count(":") == 2 else at + ":00") + "Z"
             out = subprocess.run([sys.executable, "-I", str(REPO / "worklog.py"), "--stdin"],
                                  input=json.dumps(list(args)), env=env, capture_output=True, text=True, check=True)
             r = json.loads(out.stdout)
@@ -613,6 +633,28 @@ def main():
         views["continuing"] = helper("17:05", "reopen")
         assert views["continuing"]["active"]["continues"]["workedSec"] == 1200
         both["endA"] = views["endA"]
+        # Reopened again for 40 seconds, then on with 30 s and 10 minutes more.
+        helper("17:06", "stop")
+        helper("17:06", "confirm")
+        helper("17:06:10", "reopen")
+        views["joinShort"] = helper("17:06:40", "stop")
+        shutil.copytree(p / "data", p / "data-short")
+        helper("17:06:50", "back")
+        helper("17:10", "resume")
+        helper("17:10:30", "pause")
+        helper("17:20", "resume")
+        views["joinMixed"] = helper("17:30", "stop")
+        shutil.copytree(p / "data", p / "data-mixed")
+
+        def stored(name, *args):
+            """The record after a confirm on a copy of one of those sessions."""
+            data = tempfile.mkdtemp(dir=tmp)
+            shutil.copytree(p / ("data-" + name), data, dirs_exist_ok=True)
+            env["WORKLOG_DATA_DIR"] = data
+            rec = views["joinShort"]["active"]["continues"]["id"]
+            helper("18:00", "confirm", *args)
+            log = json.loads((pathlib.Path(data) / "worklog.json").read_text())
+            return [s for s in log["sessions"] if s["id"] == rec][0]["segments"]
 
         for f in REPO.glob("*.qml"):
             shutil.copy(f, p / f.name)
@@ -675,6 +717,10 @@ def main():
             "recent true false",
             "pill 0:30 since true",
             "running offered false",
+            "totals 0m worked · 0m paused · 18:06 – 18:06",
+            "segments " + json.dumps(views["joinShort"]["active"]["segments"], separators=(",", ":")),
+            "totals 10m worked · 13m paused · 18:06 – 18:30 · 1 segment under a minute not counted",
+            "segments " + json.dumps([views["joinMixed"]["active"]["segments"][i] for i in (0, 2)], separators=(",", ":")),
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:
@@ -682,7 +728,12 @@ def main():
             print("got ", probe)
             print("want", want)
             raise SystemExit(1)
-        print("panel: %d checks passed" % len(want))
+        sent = [x.split(" ", 1)[1] for x in probe if x.startswith("segments ")]
+        for name, segments, ends in (("short", sent[0], ["17:06:40"]), ("mixed", sent[1], ["17:06:40", "17:30:00"])):
+            got = stored(name, "--segments", segments)
+            assert got == stored(name), (name, got)
+            assert [s["end"][11:19] for s in got] == ends, (name, got)
+        print("panel: %d checks passed" % (len(want) + 2))
 
         svc_dir = p / "service"
         svc_dir.mkdir()

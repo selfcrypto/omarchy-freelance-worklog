@@ -780,9 +780,12 @@ function rowStartDate(row, nowMs) {
 // same row means the segment crosses midnight. Segments under a minute are
 // left out, as worklog.py does, except on a live session (liveState "running"
 // or "paused"), whose segments all stay until the review; a running one keeps
-// its last row open. Returns { segments, error, row, workedSec, pausedSec,
-// first, last }.
-function checkRows(rows, nowMs, allowOpen, liveState) {
+// its last row open. joinIso: the end of the record a reopened session adds
+// to; a first segment that starts there joins the record at confirm, so it
+// stays whatever its length (worklog.py confirm_continuation). Returns
+// { segments, error, row, workedSec, pausedSec, first, last, joined, dropped }:
+// joined is the row that joins the record or -1, dropped how many were left out.
+function checkRows(rows, nowMs, allowOpen, liveState, joinIso) {
   var segs = []
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i]
@@ -803,12 +806,14 @@ function checkRows(rows, nowMs, allowOpen, liveState) {
     }
     if (start > nowMs + 60000 || end > nowMs + 60000) return { error: "segment " + (i + 1) + " is in the future", row: i }
     if (end < start) return { error: "segment " + (i + 1) + " ends before it starts", row: i }
-    if (end - start < MIN_SEGMENT_SEC * 1000 && !r.open && !liveState) continue
     segs.push({ start: start, end: end, open: r.open, row: i, endReason: r.endReason || "edited" })
   }
   if (liveState === "running" && !(rows.length && rows[rows.length - 1].open))
     return { error: "the running segment must stay open", row: rows.length - 1 }
   segs.sort(function(a, b) { return a.start - b.start })
+  var joined = joinIso && segs.length && segs[0].start === parseIso(joinIso) ? segs[0].row : -1
+  var all = segs.length
+  if (!liveState) segs = segs.filter(function(s) { return s.end - s.start >= MIN_SEGMENT_SEC * 1000 || s.open || s.row === joined })
   var worked = 0
   var paused = 0
   for (var j = 0; j < segs.length; j++) {
@@ -832,8 +837,16 @@ function checkRows(rows, nowMs, allowOpen, liveState) {
     workedSec: Math.round(worked),
     pausedSec: Math.round(paused),
     first: out[0].start,
-    last: segs[segs.length - 1].open ? null : out[out.length - 1].end
+    last: segs[segs.length - 1].open ? null : out[out.length - 1].end,
+    joined: joined,
+    dropped: all - segs.length
   }
+}
+
+// The form's word on the segments it leaves out.
+function droppedLine(n) {
+  if (!n) return ""
+  return n === 1 ? "1 segment under a minute not counted" : n + " segments under a minute not counted"
 }
 
 function parseTags(text) {
@@ -930,6 +943,7 @@ if (typeof module !== "undefined") {
     weekRange: weekRange,
     parseClock: parseClock,
     rowStartDate: rowStartDate,
+    droppedLine: droppedLine,
     autoColon: autoColon,
     isoFromLocal: isoFromLocal,
     openSec: openSec,

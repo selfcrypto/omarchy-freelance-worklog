@@ -1296,7 +1296,8 @@ def build_view(store, now):
         if record is not None:
             active["continues"] = {"id": record["id"], "billIn": record.get("billIn", ""),
                                    "workedSec": worked_sec(record["segments"], now),
-                                   "start": record["segments"][0]["start"]}
+                                   "start": record["segments"][0]["start"],
+                                   "end": record["segments"][-1]["end"]}
     target = reopen_target(store, now)
     reopenable = None
     if target is not None:
