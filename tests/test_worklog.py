@@ -1373,5 +1373,124 @@ class Helper(unittest.TestCase):
         self.run_cmd("confirm", "--base", fresh, now="2026-10-27T11:34:00Z")
         self.assertEqual([(s["id"], len(s["segments"])) for s in self.log()["sessions"]], [(sid, 1)])
 
+    def reopened_then_edited(self, gap="work"):
+        """A record reopened at 10:30, its summary, tags and company edited at
+        10:40 while the continuation runs; the record as edited and its new company."""
+        rec = self.ended_session()
+        other = self.run_cmd("company", "--action", "add", "--name", "Acme Studio", now="2026-10-27T10:20:00Z")["company"]
+        self.run_cmd("reopen", "--gap", gap, now="2026-10-27T10:30:00Z")
+        self.run_cmd("update", "--id", rec["id"], "--summary", "edited meanwhile", "--tags", "b, c", "--company", other,
+                     now="2026-10-27T10:40:00Z")
+        edited = self.log()["sessions"][0]
+        self.assertEqual((edited["summary"], edited["tags"], edited["company"]), ("edited meanwhile", ["b", "c"], other))
+        return edited, other
+
+    def test_record_edited_while_continued_keeps_the_edit_at_confirm(self):
+        rec, other = self.reopened_then_edited()
+        a = self.run_cmd("stop", now="2026-10-27T11:00:00Z")["view"]["active"]
+        # What the review sends: the draft, company and base the view gave it.
+        self.run_cmd("confirm", "--base", a["reviewBase"], "--summary", a["draft"]["summary"], "--tags", ", ".join(a["draft"]["tags"]),
+                     "--company", a["company"], "--bill-in", a["continues"]["billIn"], now="2026-10-27T11:01:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["id"], s["summary"], s["tags"], s["company"]), (rec["id"], "edited meanwhile", ["b", "c"], other))
+        self.assertEqual(s["segments"][-1]["end"], "2026-10-27T11:00:00Z")
+
+    def test_record_edited_while_continued_reaches_a_bare_confirm(self):
+        rec, other = self.reopened_then_edited(gap="pause")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["summary"], s["tags"], s["company"], len(s["segments"])), ("edited meanwhile", ["b", "c"], other, 2))
+
+    def test_edited_company_becomes_the_live_and_current_one(self):
+        old = self.run_cmd("view")["view"]["currentCompany"]
+        rec, other = self.reopened_then_edited()
+        v = self.run_cmd("view", now="2026-10-27T10:41:00Z")["view"]
+        self.assertEqual((v["active"]["company"], v["currentCompany"]), (other, other))
+        # The live company is still protected, the one left is free to go.
+        self.assertEqual(self.run_cmd("company", "--action", "archive", "--id", other, ok=False)["field"], "company")
+        self.run_cmd("company", "--action", "archive", "--id", old)
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        self.assertEqual(self.log()["sessions"][0]["company"], other)
+
+    def test_an_edit_carries_only_what_it_changes(self):
+        rec = self.ended_session()
+        other = self.run_cmd("company", "--action", "add", "--name", "Acme Studio")["company"]
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("edit-active", "--company", other, "--summary", "first and second part", now="2026-10-27T10:35:00Z")
+        # The edit form sends every field; only the tags and the times differ.
+        segs = [{"start": "2026-10-27T08:30:00Z", "end": "2026-10-27T10:00:00Z"}]
+        self.run_cmd("update", "--id", rec["id"], "--segments", json.dumps(segs), "--summary", rec["summary"], "--tags", "b",
+                     "--company", rec["company"], "--bill-in", "", now="2026-10-27T10:40:00Z")
+        a = self.active()
+        self.assertEqual((a["draft"], a["session"]["company"]), ({"summary": "first and second part", "tags": ["b"]}, other))
+
+    def test_an_edit_of_another_record_leaves_the_live_session(self):
+        x = [{"start": "2026-10-27T06:00:00Z", "end": "2026-10-27T07:00:00Z"}]
+        self.run_cmd("add", "--segments", json.dumps(x), "--summary", "earlier")
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        before = self.files()[1]
+        self.run_cmd("update", "--id", self.log()["sessions"][0]["id"], "--summary", "other", "--tags", "z", now="2026-10-27T10:40:00Z")
+        self.assertEqual(self.files()[1], before)
+
+    def test_review_loaded_before_the_edit_cannot_bring_the_old_text_back(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        old = self.run_cmd("view", now="2026-10-27T11:31:00Z")["view"]["active"]
+        self.run_cmd("update", "--id", rec["id"], "--summary", "corrected", "--tags", "b", now="2026-10-27T11:32:00Z")
+        before = self.files()
+        # Its pending autosave and its confirm are refused, nothing written.
+        r = self.run_cmd("draft", "--id", sid, "--base", old["draftBase"], "--summary", "first part, more", "--tags", "a",
+                         now="2026-10-27T11:33:00Z", ok=False)
+        self.assertEqual((r["field"], r["error"]), ("changed", "The session changed. The summary was not saved."))
+        self.run_cmd("confirm", "--base", old["reviewBase"], "--summary", "first part, more", "--tags", "a",
+                     now="2026-10-27T11:33:00Z", ok=False)
+        self.assertEqual(self.files(), before)
+        # The review loaded again shows the edit, saves its own text and confirms.
+        new = self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]
+        self.assertEqual(new["draft"], {"summary": "corrected", "tags": ["b"]})
+        for text in ("corrected, mo", "corrected, more"):
+            self.run_cmd("draft", "--id", sid, "--base", new["draftBase"], "--summary", text, "--tags", "b", now="2026-10-27T11:35:00Z")
+        self.run_cmd("confirm", "--base", new["reviewBase"], now="2026-10-27T11:36:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["summary"], s["tags"]), ("corrected, more", ["b"]))
+
+    def test_review_text_is_saved_when_only_the_state_times_or_record_went(self):
+        rec, sid, saved = self.reopened_and_stopped()
+        base = self.run_cmd("view", now="2026-10-27T11:31:00Z")["view"]["active"]["draftBase"]
+        def save(text):
+            self.run_cmd("draft", "--id", sid, "--base", base, "--summary", text, "--tags", "a", now="2026-10-27T11:35:00Z")
+            self.assertEqual(self.active()["draft"]["summary"], text)
+        self.run_cmd("back", now="2026-10-27T11:32:00Z")
+        save("back to work")
+        segs = [{"start": "2026-10-27T08:30:00Z", "end": "2026-10-27T10:00:00Z"}]
+        self.run_cmd("update", "--id", rec["id"], "--segments", json.dumps(segs), now="2026-10-27T11:33:00Z")
+        save("times moved")
+        self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T11:34:00Z")
+        self.assertIsNone(self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]["draftBase"])
+        save("record gone")
+
+    def test_record_deleted_while_continued_keeps_an_earlier_edit(self):
+        rec, other = self.reopened_then_edited()
+        self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T10:50:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        self.assertEqual([(s["summary"], s["tags"], s["company"]) for s in self.log()["sessions"]], [("edited meanwhile", ["b", "c"], other)])
+
+    def test_record_times_edited_while_continued_stay_at_confirm(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        def times(start, end, ok=True):
+            segs = [{"start": "2026-10-27T%s:00Z" % start, "end": "2026-10-27T%s:00Z" % end}]
+            return self.run_cmd("update", "--id", rec["id"], "--segments", json.dumps(segs), now="2026-10-27T10:40:00Z", ok=ok)
+        # Into the live session's time: refused. Ending earlier: a gap that stays a pause.
+        self.assertIn("overlaps the running session", times("08:00", "10:20", ok=False)["error"])
+        times("08:15", "09:30")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        self.assertEqual([(x["start"][11:16], x["end"][11:16]) for x in self.log()["sessions"][0]["segments"]],
+                         [("08:15", "09:30"), ("10:00", "11:00")])
+
 if __name__ == "__main__":
     unittest.main()

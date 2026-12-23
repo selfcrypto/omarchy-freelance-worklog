@@ -45,6 +45,9 @@ Panel {
   // elsewhere since (another monitor's panel, the command line) is refused.
   property string editingBase: ""
   property string reviewBase: ""
+  // The draftBase the review loaded: its autosave is refused once the summary
+  // or tags of the record it continues were edited elsewhere.
+  property string reviewDraftBase: ""
   // The session the review page loaded: its Discard asks about this one,
   // not whichever session the view holds by the time the button is pressed.
   property string reviewId: ""
@@ -169,17 +172,20 @@ Panel {
     if (target === "reopen" && !reopenShown) target = "track"
     // A review left (or loaded again) sends its pending autosave at once while
     // its session is still the one in the view; a session replaced, confirmed
-    // or discarded drops it. Loaded again, the review keeps the text sent.
+    // or discarded drops it. Loaded again, the review keeps the text sent,
+    // unless its record was edited since: the edit is the newer text.
     var sent = null
     if (page === "review") {
       if (view && view.active && view.active.id === reviewId) sent = editor.flushDraft()
       else editor.cancelDraft()
     }
     var again = page === "review" && target === "review" && view.active.id === reviewId
+      && (!view.active.draftBase || view.active.draftBase === reviewDraftBase)
     page = target
     if (target === "review") {
       editorMode = "review"
       reviewBase = view.active.reviewBase || ""
+      reviewDraftBase = view.active.draftBase || ""
       reviewId = view.active.id || ""
       reviewDraft = JSON.stringify(view.active.draft)
       // A continuation keeps the cycle its record is billed in.
@@ -703,22 +709,25 @@ Panel {
     return JSON.stringify(stored.tags) === JSON.stringify(sent)
   }
 
-  // The review's autosave, bound to the session the review loaded. A refusal
-  // means another session replaced it: say so and leave the review. The
+  // The review's autosave, bound to the session the review loaded and to the
+  // text of the record it continues. A refusal means another session replaced
+  // it or the record was edited: say so and leave the review (a review loaded
+  // again since shows the edit and stays). The
   // saved-draft marker moves only when the stored draft is the text sent: a
   // queued draft merged with the other panel's later one answers with that
   // one, which this panel then takes as newer on reopen.
   function saveReviewDraft(summary, tags) {
     var id = reviewId
+    var base = reviewDraftBase
     if (id === "") return
     svc.saveDraft(summary, tags, id, function(r) {
       if (r && r.ok && r.view && r.view.active && r.view.active.id === id) {
         if (root.reviewId === id && root.draftIs(r.view.active.draft, summary, tags)) root.reviewDraft = JSON.stringify(r.view.active.draft)
       } else if (r && !r.ok && r.field === "changed") {
         root.svc.notify("Hours Worked", r.error)
-        if (root.page === "review" && root.reviewId === id) root.go("track")
+        if (root.page === "review" && root.reviewId === id && root.reviewDraftBase === base) root.go("track")
       }
-    })
+    }, base)
   }
 
   function askDestroy() {

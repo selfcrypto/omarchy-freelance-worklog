@@ -2,6 +2,10 @@
 
 Dated entries moved out of `docs/status.md`, newest first. Not a session read.
 
+- **2026-11-02.** 0.3.8: the running or paused session can be edited (Enter or the pencil on the track page): times, summary, tags, company, in one write. A form opened before the session changed is refused. A start moved past its stored end is an error in every form (it used to drop the segment). Add segment starts on the first free minute. Pause reasons survive an edited start.
+- **2026-10-30.** 0.3.7: chart bars are one shape, so a translucent bar has one tone; the render check compares two pixels of a bar.
+- **2026-10-28.** 0.3.5: text fields draw the caret as a bar over the text (it used to be a character that pushed the text apart) and lay out their lines themselves.
+- **2026-10-28.** 0.3.4: text fields take accents typed with dead keys (´ then a: á) and place the caret where clicked.
 - **2026-10-28.** 0.3.3: the pace line starts with "Cycle:" and says "behind pace", matching "Week guide:" under it.
 - **2026-10-28.** 0.3.2: the cycle line says what the cycle still owes and in how many days; the week line is named the week guide, without a per-day figure.
 - **2026-10-28.** 0.3.1: neutral figures in the tests and examples; contract form in three groups, session form shows its day, +N days and pause reasons; render check of the form and the chart.

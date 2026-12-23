@@ -1280,6 +1280,7 @@ def build_view(store, now):
             "id": a["session"]["id"],
             "editBase": edit_base(a),
             "reviewBase": review_base(store),
+            "draftBase": draft_base(store),
             "company": a["session"].get("company", cid),
             "segments": segments,
             "draft": a.get("draft", {"summary": "", "tags": []}),
@@ -1357,6 +1358,16 @@ def review_base(store):
         record = find_continued(store)
         shown.append(session_base(record) if record is not None else None)
     return fingerprint(shown)
+
+
+def draft_base(store):
+    """Fingerprint of the summary and tags of the record a continuation adds
+    to, None without one. An edit of them replaces the draft (carry_edit), so a
+    review loaded before it must not save its older text over the edit. The
+    state and the times stay out: text typed in a review is still saved when
+    the session goes back to work elsewhere."""
+    record = find_continued(store)
+    return fingerprint([record.get("summary", ""), record.get("tags", [])]) if record is not None else None
 
 
 def session_base(s):
@@ -1642,11 +1653,18 @@ def set_draft(active, summary, tags):
         draft["tags"] = [t.strip()[:MAX_TAG] for t in tags.split(",") if t.strip()][:MAX_TAGS]
 
 
+DRAFT_CHANGED = "The session changed. The summary was not saved."
+
+
 def cmd_draft(store, args, now):
     """--id: the session the review loaded. Its autosave never lands on a
-    session that replaced it before the panel saw the change."""
-    check_active_id(store, args, "The session changed. The summary was not saved.")
+    session that replaced it before the panel saw the change. --base: the
+    draft_base it loaded; refused when the record's summary or tags were edited
+    since. A record deleted since has no edit to protect."""
+    check_active_id(store, args, DRAFT_CHANGED)
     need_state(store, "running", "paused", "ending")
+    if args.base is not None and draft_base(store) not in (None, args.base):
+        raise Refusal(DRAFT_CHANGED, "changed")
     set_draft(store.active, args.summary, args.tags)
 
 
@@ -1842,6 +1860,24 @@ def cmd_add(store, args, now):
     store.log["sessions"].append(session)
 
 
+def carry_edit(store, record, summary, tags, company):
+    """An edit of the record the live session continues reaches that session in
+    the same command: confirm writes the session's draft and company over the
+    record, so the older copies would undo the edit. Only what the edit changes
+    is carried: a form sends every field, and a summary it left alone must not
+    replace one written on the live session since."""
+    if record is not find_continued(store):
+        return
+    draft = store.active.setdefault("draft", {"summary": "", "tags": []})
+    if summary != record.get("summary", ""):
+        draft["summary"] = summary
+    if tags != record.get("tags", []):
+        draft["tags"] = list(tags)
+    if company != record.get("company"):
+        store.active["session"]["company"] = company
+        store.log["currentCompany"] = company
+
+
 def cmd_update(store, args, now):
     s = find_session(store, args.id)
     check_base(args, session_base(s), "session", "segments")
@@ -1851,6 +1887,7 @@ def cmd_update(store, args, now):
     company = session_company(store, args, s.get("company"))
     check_no_overlap(store, segments, now, skip_id=s["id"])
     bill = clean_bill_in(args.bill_in if args.bill_in is not None else s.get("billIn"), company_by_id(store, company), segments)
+    carry_edit(store, s, summary, tags, company)
     s.update({"segments": segments, "summary": summary, "tags": tags, "company": company, "updatedAt": iso(now)})
     if bill:
         s["billIn"] = bill

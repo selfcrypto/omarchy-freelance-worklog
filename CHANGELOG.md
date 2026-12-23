@@ -2,6 +2,11 @@
 
 Newest first. Dates are release dates.
 
+## 0.3.16 · 2026-12-23
+
+- Editing a session while it is reopened keeps the edit: its new summary, tags and company also go to the running session, so confirming the review no longer puts the old ones back
+- The autosave of a review opened before that edit is refused, and the review opened again shows the edited text
+
 ## 0.3.15 · 2026-12-23
 
 - The plugin is called Hours Worked. The plugin id, the `worklog` commands, the settings and the data folder are the same

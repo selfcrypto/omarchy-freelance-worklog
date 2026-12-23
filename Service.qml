@@ -367,10 +367,11 @@ Item {
   }
 
   // id: the session whose form typed the draft; a session that replaced it
-  // before this panel saw the change is refused.
-  function saveDraft(summary, tags, id, done) {
+  // before this panel saw the change is refused. base: the draftBase its review
+  // loaded; refused when the record the session continues was edited since.
+  function saveDraft(summary, tags, id, done, base) {
     if (sessionState === "idle") return
-    run(["draft"].concat(id ? ["--id", String(id)] : [])
+    run(["draft"].concat(id ? ["--id", String(id)] : []).concat(base ? ["--base", String(base)] : [])
       .concat(["--summary", String(summary || "").slice(0, 2000), "--tags", String(tags || "")]), done)
   }
 

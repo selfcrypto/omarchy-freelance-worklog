@@ -21,6 +21,9 @@ Checks:
 - text typed in the review and left with Esc before the autosave is sent at
   once with the session's id and shown when the review opens again; a review
   loaded again keeps the text it sent
+- a review whose record was edited elsewhere since: its confirm and autosave
+  send the bases it loaded and are refused, the review opened again shows the
+  edited text, and a pending autosave never puts the old text back in the form
 - the away prompt's four answers send the prompt shown; a refusal with nothing
   left to ask goes to Track, one with a rebuilt prompt stays, and Stay paused
   reaches Track (and its announce) only after the helper agreed
@@ -128,8 +131,20 @@ ShellRoot {
     function keepPaused(p, done) { return away("keep", p, done) }
     function stop(p, done) { return away("stop", p, done) }
     property string draftAnswer: "changed"
+    // The record a review continues, edited elsewhere: the fake helper
+    // refuses the draft and the confirm of a review loaded before the edit,
+    // a moment later.
+    property bool continued: false
+    function loadedBase(base, key) {
+      return base === test.views.contOld.active[key] ? "before the edit" : (base === test.views.contEdited.active[key] ? "after the edit" : "other")
+    }
     // An accepted draft lands in the view a moment later, as the helper's answer does.
-    function saveDraft(summary, tags, id, done) {
+    function saveDraft(summary, tags, id, done, base) {
+      if (continued) {
+        console.log("PROBE draft", loadedBase(base, "draftBase"), "summary", summary)
+        Qt.callLater(function() { done({ ok: false, error: "The session changed. The summary was not saved.", field: "changed" }) })
+        return
+      }
       console.log("PROBE draft id", (id === test.views.endA.active.id ? "reviewed" : (id ? "other" : "none")) + (summary ? " summary " + summary : ""))
       if (draftAnswer !== "ok") {
         if (done) done({ ok: false, error: "The session changed. The summary was not saved.", field: "changed" })
@@ -146,6 +161,11 @@ ShellRoot {
     function serviceFor(id) { return svc }
     property bool logSegments: false
     function confirm(summary, tags, segments, done, company, billIn, base) {
+      if (continued) {
+        console.log("PROBE confirm", loadedBase(base, "reviewBase"), "summary", summary, "tags", tags, "company", company === view.active.company ? "shown" : "other")
+        done({ ok: false, error: "The session changed elsewhere. Open it again.", field: "segments" })
+        return
+      }
       if (logSegments) { console.log("PROBE segments", JSON.stringify(segments)); return }
       console.log("PROBE confirm rows", segments.length, "base", base === test.views.ended.active.reviewBase ? "current" : "other")
     }
@@ -342,6 +362,33 @@ ShellRoot {
       if (step === 49) {
         svc.view = test.views.joinMixed; panel.go("review"); panel.probeEditor.busy = false
         console.log("PROBE totals", panel.probeEditor.totalsLine); panel.probeEditor.submit()
+        panel.go("track")
+      }
+      // The record a review continues is edited elsewhere after it loaded:
+      // its confirm is refused, and the review opened again shows the edit.
+      if (step === 50) {
+        svc.logSegments = false; svc.continued = true
+        svc.view = test.views.contOld; panel.go("review"); panel.probeEditor.busy = false
+        panel.probeEditor.probeSummary.text = "Old text"; panel.probeEditor.submit()
+        console.log("PROBE refused", panel.page, panel.probeEditor.error)
+        svc.view = test.views.contEdited; panel.pressEscape(); panel.go("review")
+        console.log("PROBE opened again", panel.page, "summary", panel.probeEditor.summaryText, "tags", panel.probeEditor.probeTags.text)
+        panel.probeEditor.submit()
+        // Typed, then loaded again with the edit in the view: the pending
+        // text goes out with the base it was typed on and never comes back.
+        svc.view = test.views.contOld; panel.go("track"); panel.go("review")
+        panel.probeEditor.probeSummary.text = "Old pending"; panel.probeEditor.probeSummary.textEdited()
+        svc.view = test.views.contEdited; panel.go("review")
+      }
+      if (step === 51) {
+        console.log("PROBE after", panel.page, "summary", panel.probeEditor.summaryText)
+        // The autosave of a review still open is refused: Track, then the edit.
+        svc.view = test.views.contOld; panel.go("track"); panel.go("review")
+        svc.view = test.views.contEdited; panel.probeEditor.addTag("late")
+      }
+      if (step === 52) {
+        console.log("PROBE after", panel.page); panel.go("review")
+        console.log("PROBE opened again", panel.page, "summary", panel.probeEditor.summaryText, "tags", panel.probeEditor.probeTags.text)
         Qt.quit()
       }
     }
@@ -391,6 +438,8 @@ ShellRoot {
         // A prompt left over from A while B is paused: the clock asks about B.
         svc.prompt = a
         svc.probeViews = false
+        // The review's autosave: the session and the draftBase it loaded.
+        svc.saveDraft("Text", "a", "s1", null, "b1")
       }
       if (step === 6) { console.log("PROBE tick prompt", test.who(svc.prompt)); Qt.quit() }
     }
@@ -646,6 +695,14 @@ def main():
         views["joinMixed"] = helper("17:30", "stop")
         shutil.copytree(p / "data", p / "data-mixed")
 
+        # That review as loaded, then its record edited elsewhere.
+        shutil.copytree(p / "data-short", p / "data-edited")
+        env["WORKLOG_DATA_DIR"] = str(p / "data-edited")
+        views["contOld"] = helper("17:07", "view")
+        views["contEdited"] = helper("17:08", "update", "--id", views["contOld"]["active"]["continues"]["id"],
+                                     "--summary", "Edited elsewhere", "--tags", "edited")
+        env["WORKLOG_DATA_DIR"] = str(p / "data")
+
         def stored(name, *args):
             """The record after a confirm on a copy of one of those sessions."""
             data = tempfile.mkdtemp(dir=tmp)
@@ -721,6 +778,14 @@ def main():
             "segments " + json.dumps(views["joinShort"]["active"]["segments"], separators=(",", ":")),
             "totals 10m worked · 13m paused · 18:06 – 18:30 · 1 segment under a minute not counted",
             "segments " + json.dumps([views["joinMixed"]["active"]["segments"][i] for i in (0, 2)], separators=(",", ":")),
+            "confirm before the edit summary Old text tags  company shown",
+            "refused review The session changed elsewhere. Open it again.",
+            "opened again review summary Edited elsewhere tags edited",
+            "confirm after the edit summary Edited elsewhere tags edited company shown",
+            "draft before the edit summary Old pending", "notify The session changed. The summary was not saved.",
+            "after review summary Edited elsewhere",
+            "draft before the edit summary replacement", "notify The session changed. The summary was not saved.",
+            "after track", "opened again review summary Edited elsewhere tags edited",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
         if probe != want or errors or r.returncode != 0:
@@ -747,6 +812,7 @@ def main():
             "run " + json.dumps(["resume", "--id", b["id"], "--pause", b["pause"]], separators=(",", ":")),
             'run ["resume"]',
             "run " + json.dumps(["announce", "--id", b["id"], "--pause", b["pause"]], separators=(",", ":")),
+            'run ["draft","--id","s1","--base","b1","--summary","Text","--tags","a"]',
             "summon away", "tick prompt B",
         ]
         errors = [line for line in r.stdout.splitlines() if "TypeError" in line or "ReferenceError" in line]
