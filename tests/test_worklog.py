@@ -1468,7 +1468,7 @@ class Helper(unittest.TestCase):
         self.run_cmd("update", "--id", rec["id"], "--segments", json.dumps(segs), now="2026-10-27T11:33:00Z")
         save("times moved")
         self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T11:34:00Z")
-        self.assertIsNone(self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]["draftBase"])
+        self.assertEqual(self.run_cmd("view", now="2026-10-27T11:34:00Z")["view"]["active"]["draftBase"], base)
         save("record gone")
 
     def test_record_deleted_while_continued_keeps_an_earlier_edit(self):
@@ -1477,6 +1477,49 @@ class Helper(unittest.TestCase):
         self.run_cmd("stop", now="2026-10-27T11:00:00Z")
         self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
         self.assertEqual([(s["summary"], s["tags"], s["company"]) for s in self.log()["sessions"]], [("edited meanwhile", ["b", "c"], other)])
+
+    def test_old_review_text_is_refused_after_the_edited_record_is_deleted(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        old = self.run_cmd("view", now="2026-10-27T10:31:00Z")["view"]["active"]
+        rec = self.log()["sessions"][0]
+        self.run_cmd("update", "--id", rec["id"], "--summary", "edited meanwhile", "--tags", "b,c", now="2026-10-27T10:40:00Z")
+        new = self.run_cmd("view", now="2026-10-27T10:41:00Z")["view"]["active"]["draftBase"]
+        self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T10:50:00Z")
+        a = self.run_cmd("view", now="2026-10-27T10:51:00Z")["view"]["active"]
+        self.assertEqual(a["draftBase"], new)
+        r = self.run_cmd("draft", "--id", old["id"], "--base", old["draftBase"], "--summary", "old text", "--tags", "a", now="2026-10-27T10:52:00Z", ok=False)
+        self.assertEqual(r["field"], "changed")
+        self.assertEqual(self.active()["draft"], {"summary": "edited meanwhile", "tags": ["b", "c"]})
+        self.run_cmd("draft", "--id", old["id"], "--base", new, "--summary", "edited, and more", "--tags", "b", now="2026-10-27T10:53:00Z")
+        self.assertEqual(self.active()["draft"], {"summary": "edited, and more", "tags": ["b"]})
+
+    def test_an_edit_that_restores_the_text_still_refuses_the_old_review(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        old = self.run_cmd("view", now="2026-10-27T10:31:00Z")["view"]["active"]
+        rec = self.log()["sessions"][0]
+        self.run_cmd("update", "--id", rec["id"], "--summary", "correction", "--tags", "b", now="2026-10-27T10:40:00Z")
+        self.run_cmd("update", "--id", rec["id"], "--summary", "first part", "--tags", "a", now="2026-10-27T10:41:00Z")
+        for deleted in (False, True):
+            if deleted:
+                self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T10:45:00Z")
+            r = self.run_cmd("draft", "--id", old["id"], "--base", old["draftBase"], "--summary", "old pending text", "--tags", "x", now="2026-10-27T10:50:00Z", ok=False)
+            self.assertEqual(r["field"], "changed")
+            self.assertEqual(self.active()["draft"], {"summary": "first part", "tags": ["a"]})
+
+    def test_delete_writes_the_session_first_so_a_cut_edit_is_not_lost(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.cut_command("save_active", "update", "--id", rec["id"], "--summary", "edited", "--tags", "b,c", now="2026-10-27T10:40:00Z")
+        self.assertEqual(self.active()["draft"]["summary"], "first part")
+        self.cut_command("save_log", "delete", "--id", rec["id"], now="2026-10-27T10:45:00Z")
+        self.assertEqual(self.active()["draft"], {"summary": "edited", "tags": ["b", "c"]})
+        self.run_cmd("delete", "--id", rec["id"], now="2026-10-27T10:46:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["summary"], s["tags"]), ("edited", ["b", "c"]))
 
     def test_record_times_edited_while_continued_stay_at_confirm(self):
         rec = self.ended_session()

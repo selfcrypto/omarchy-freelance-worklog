@@ -1361,13 +1361,19 @@ def review_base(store):
 
 
 def draft_base(store):
-    """Fingerprint of the summary and tags of the record a continuation adds
-    to, None without one. An edit of them replaces the draft (sync_continued), so a
-    review loaded before it must not save its older text over the edit. The
-    state and the times stay out: text typed in a review is still saved when
-    the session goes back to work elsewhere."""
-    record = find_continued(store)
-    return fingerprint([record.get("summary", ""), record.get("tags", [])]) if record is not None else None
+    """What a continuation's review text was typed on: the session and the
+    count of edits that changed the summary or tags of the record it adds to
+    (`continuesRev`, kept by sync_continued), None without a continuation. Such
+    an edit replaces the draft, so a review loaded before it must not save its
+    older text over the edit. A count and not the text: an edit that puts the
+    old text back is still a newer edit. It stays on the session when the
+    record is deleted. The state and the times stay out: text typed in a
+    review is still saved when the session goes back to work elsewhere."""
+    cid = continues_id(store.active)
+    if not cid:
+        return None
+    rev = store.active.get("continuesRev")
+    return fingerprint(["draft", cid, rev if isinstance(rev, int) else 0])
 
 
 def session_base(s):
@@ -1611,6 +1617,9 @@ def sync_continued(store):
         draft["summary"] = values["summary"][:MAX_SUMMARY]
     if values["tags"] != seen["tags"]:
         draft["tags"] = list(values["tags"])
+    if values["summary"] != seen["summary"] or values["tags"] != seen["tags"]:
+        rev = store.active.get("continuesRev")
+        store.active["continuesRev"] = (rev if isinstance(rev, int) else 0) + 1
     if values["company"] != seen["company"]:
         store.active["session"]["company"] = values["company"]
         company = company_by_id(store, values["company"])
@@ -1700,7 +1709,7 @@ def cmd_draft(store, args, now):
     """--id: the session the review loaded. Its autosave never lands on a
     session that replaced it before the panel saw the change. --base: the
     draft_base it loaded; refused when the record's summary or tags were edited
-    since. A record deleted since has no edit to protect."""
+    since, whether or not the record is still there."""
     check_active_id(store, args, DRAFT_CHANGED)
     need_state(store, "running", "paused", "ending")
     if args.base is not None and draft_base(store) not in (None, args.base):
@@ -1922,6 +1931,10 @@ def cmd_delete(store, args, now):
     (another panel, the command line) is refused, so the correction stays."""
     s = find_session(store, args.id)
     check_base(args, session_base(s), "session", "segments")
+    if s is find_continued(store):
+        # The record is the only copy of an edit that a cut kept from the live
+        # session: the session, in sync since load, is written before it goes.
+        store.save_active()
     store.log["sessions"].remove(s)
 
 

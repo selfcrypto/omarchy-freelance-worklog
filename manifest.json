@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.selfcrypto.worklog",
   "name": "Hours Worked",
-  "version": "0.3.16",
+  "version": "0.3.17",
   "author": "Kike Ferrater",
   "license": "MIT",
   "description": "Track work hours per client from the bar: timer, monthly packages, billing cycles and client-ready reports.",

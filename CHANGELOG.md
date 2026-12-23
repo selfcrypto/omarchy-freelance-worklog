@@ -2,6 +2,10 @@
 
 Newest first. Dates are release dates.
 
+## 0.3.17 · 2026-12-23
+
+- A review opened before an edit of the reopened session's earlier entry stays refused after that entry is deleted, and after a second edit puts the old text back
+
 ## 0.3.16 · 2026-12-23
 
 - Editing a session while it is reopened keeps the edit: its new summary, tags and company also go to the running session, so confirming the review no longer puts the old ones back
