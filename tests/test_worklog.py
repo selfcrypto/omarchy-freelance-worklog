@@ -1128,6 +1128,32 @@ class Helper(unittest.TestCase):
             {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T10:40:00Z", "endReason": "manual"},
             {"start": "2026-10-27T10:50:00Z", "end": "2026-10-27T11:00:00Z", "endReason": "stop"}])
 
+    def test_confirm_keeps_a_joined_extension_under_a_minute(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:00:10Z")
+        self.run_cmd("stop", now="2026-10-27T10:00:40Z")
+        self.run_cmd("confirm", now="2026-10-27T10:01:00Z")
+        self.assertEqual(self.log()["sessions"][0]["segments"], [
+            {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T10:00:40Z", "endReason": "stop"}])
+
+    def test_confirm_keeps_a_joined_extension_under_a_minute_before_a_pause(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:00:10Z")
+        self.run_cmd("pause", now="2026-10-27T10:00:40Z")
+        self.run_cmd("resume", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        self.assertEqual(self.log()["sessions"][0]["segments"], [
+            {"start": "2026-10-27T08:00:00Z", "end": "2026-10-27T10:00:40Z", "endReason": "manual"},
+            {"start": "2026-10-27T10:30:00Z", "end": "2026-10-27T11:00:00Z", "endReason": "stop"}])
+
+    def test_confirm_drops_a_separate_extension_under_a_minute(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", "--gap", "pause", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T10:30:40Z")
+        self.run_cmd("confirm", now="2026-10-27T10:31:00Z")
+        self.assertEqual(self.log()["sessions"][0]["segments"], rec["segments"])
+
     def test_confirm_merges_the_new_time_into_the_record(self):
         rec = self.ended_session()
         self.run_cmd("reopen", "--gap", "pause", now="2026-10-27T10:30:00Z")

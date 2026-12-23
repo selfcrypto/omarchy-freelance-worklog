@@ -1740,13 +1740,15 @@ def confirm_continuation(store, args, now, record):
     tags = clean_tags(args.tags if args.tags is not None else store.active.get("draft", {}).get("tags"))
     old = [dict(x) for x in record["segments"]]
     added = clean_segments(raw, now, drop_short=False)
-    added = [x for x in added if worked_sec([x], now) >= MIN_SEGMENT_SEC]
-    if added and parse_iso(added[0]["start"]) == parse_iso(old[-1]["end"]):
-        # The new time starts where the record ended: one segment, no gap.
+    joined = parse_iso(added[0]["start"]) == parse_iso(old[-1]["end"])
+    if joined:
+        # The new time starts where the record ended: one segment, no gap,
+        # whatever its length.
         old[-1]["end"] = added[0]["end"]
         old[-1]["endReason"] = added[0].get("endReason", "stop")
         added = added[1:]
-    elif added and old[-1].get("endReason") == "stop":
+    added = [x for x in added if worked_sec([x], now) >= MIN_SEGMENT_SEC]
+    if added and not joined and old[-1].get("endReason") == "stop":
         old[-1]["endReason"] = "manual"
     segments = clean_segments(old + added, now)
     company = session_company(store, args, store.active["session"].get("company", record.get("company")))
