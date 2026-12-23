@@ -2,7 +2,7 @@
 
 Newest first. Dates are release dates.
 
-## 0.3.15 · unreleased
+## 0.3.15 · 2026-12-23
 
 - The plugin is called Hours Worked. The plugin id, the `worklog` commands, the settings and the data folder are the same
 - Reopen the session that ended last ("Reopen" on the track page, key `r`, `omarchy-shell worklog reopen`). The panel asks whether the time since it ended counts as work or stays as a pause; under a minute it reopens at once and counts it. The new time is added to the same session at confirm, and discard drops only the new time
