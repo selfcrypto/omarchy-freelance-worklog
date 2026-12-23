@@ -530,7 +530,7 @@ def both_checks(p, views):
         # The views are from another day: no re-read for a new local date and
         # no toast for a review waiting since yesterday.
         ("if (root.view && day !== root.view.today.date && !root.helperBusy) root.refresh()", ""),
-        ('notify("Worklog", "A session is waiting for review")', ""),
+        ('notify("Hours Worked", "A session is waiting for review")', ""),
     ):
         assert old in service, old
         service = service.replace(old, new)

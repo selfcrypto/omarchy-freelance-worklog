@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "id": "io.github.selfcrypto.worklog",
-  "name": "Freelance Worklog",
+  "name": "Hours Worked",
   "version": "0.3.14",
   "author": "Kike Ferrater",
   "license": "MIT",
-  "description": "Paid work hours for one or more companies: start, pause and resume, an end-of-session review with a written summary, untracked time added afterwards, contract terms per company that change from any date (monthly packages with extra hours, or hourly), billing cycles that start on any day, a month view of every day and session, the package against the standard rate, and client-ready reports (Markdown, CSV, HTML) in English or Spanish.",
+  "description": "Track work hours per client from the bar: timer, monthly packages, billing cycles and client-ready reports.",
   "kinds": [
     "service",
     "bar-widget"
@@ -16,7 +16,7 @@
     "barWidget": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "Freelance Worklog",
+    "displayName": "Hours Worked",
     "description": "Timer pill with a panel: the session and its company, the billing cycle against its terms, this week, the last 8 weeks, a month view of every day, history, companies and their terms, and the end-of-session review. Right-click starts or pauses, middle-click ends the session.",
     "category": "Productivity",
     "allowMultiple": false,

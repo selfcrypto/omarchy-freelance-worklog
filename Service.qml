@@ -158,7 +158,7 @@ Item {
       var r = handle("", "busy: too many changes waiting; try again in a moment", true)
       if (Date.now() - lastBusyToastMs > 5000) {
         lastBusyToastMs = Date.now()
-        notify("Worklog busy", "Too many changes waiting; the last one was not saved")
+        notify("Hours Worked: busy", "Too many changes waiting; the last one was not saved")
       }
       if (done) done(r)
     }
@@ -191,9 +191,9 @@ Item {
       refused(lastError, lastErrorField)
     }
     if (result.ok && result.view && result.view.migrated)
-      notify("Worklog: data upgraded", "Your sessions now belong to one company. Set its name, billing cycle and terms in the panel (C).")
+      notify("Hours Worked: data upgraded", "Your sessions now belong to one company. Set its name, billing cycle and terms in the panel (C).")
     if (result.ok && result.view && result.view.recovered)
-      notify("Worklog data recovered", "An unreadable " + result.view.recovered.file + " was moved aside as " + result.view.recovered.movedTo)
+      notify("Hours Worked: data recovered", "An unreadable " + result.view.recovered.file + " was moved aside as " + result.view.recovered.movedTo)
     return result
   }
 
@@ -334,7 +334,7 @@ Item {
       }
       // A full queue is already said by run().
       var said = String(r.error).indexOf("no-op") === 0 || String(r.error).indexOf("busy") === 0
-      if (!said) root.notify("Worklog", r.error)
+      if (!said) root.notify("Hours Worked", r.error)
       root.run(["view"], function() {
         root.prompt = root.autoPaused && root.promptCurrent(p) ? p : null
         root.checkReturn()
@@ -423,10 +423,10 @@ Item {
       if (r.ok) {
         // Counts only: notification text is passed on a command line.
         var files = r.export.reports ? r.export.reports : [r.export]
-        root.notify("Worklog exported", files.length
+        root.notify("Hours Worked: exported", files.length
           ? r.export.sessions + " sessions, " + files.length + (files.length === 1 ? " report in " : " reports in ") + exportDir.replace(root.home, "~")
           : "Nothing to export")
-      } else root.notify("Worklog export failed", r.error)
+      } else root.notify("Hours Worked: export failed", r.error)
       if (done) done(r)
     })
   }
@@ -487,12 +487,12 @@ Item {
       var open = (now - Date.parse(view.active.openStart)) / 1000
       if (open >= reminderHours * 3600 && now - lastReminderMs >= 3600000) {
         lastReminderMs = now
-        notify("Worklog: still working?", "Running " + Model.fmtDuration(sessionSec) + " since " + Model.localHM(view.active.since))
+        notify("Hours Worked: still working?", "Running " + Model.fmtDuration(sessionSec) + " since " + Model.localHM(view.active.since))
       }
     }
     if (sessionState === "ending" && view.active.lastEnd && now - Date.parse(view.active.lastEnd) > 86400000 && now - lastReviewToastMs > 86400000) {
       lastReviewToastMs = now
-      notify("Worklog", "A session is waiting for review")
+      notify("Hours Worked", "A session is waiting for review")
     }
   }
 
@@ -613,7 +613,7 @@ Item {
       root.bootId = String(text()).trim().slice(0, 64)
       root.run(["recover", "--boot-id", root.bootId], function(r) {
         if (r.ok && r.recovery && r.recovery.reason === "restart")
-          root.notify("Worklog paused", "Session paused at " + Model.localHM(r.recovery.at) + " (shutdown)")
+          root.notify("Hours Worked: paused", "Session paused at " + Model.localHM(r.recovery.at) + " (shutdown)")
         root.armIdle()
       })
     }
@@ -637,7 +637,7 @@ Item {
     function confirm(): string {
       if (root.sessionState !== "ending") return "no-op: " + root.sessionState
       root.confirm(null, null, null, function(r) {
-        if (!r.ok) root.notify("Worklog: not confirmed", r.error)
+        if (!r.ok) root.notify("Hours Worked: not confirmed", r.error)
       })
       return "ok"
     }
@@ -651,8 +651,8 @@ Item {
     function reopen(): string {
       return root.reopen("", "", false, "work", function(r) {
         if (r.ok) return
-        if (r.field === "confirm") root.notify("Worklog: not reopened", "It ended more than 3 hours ago. Reopen it from the panel")
-        else if (String(r.error).indexOf("no-op") !== 0 && String(r.error).indexOf("busy") !== 0) root.notify("Worklog: not reopened", r.error)
+        if (r.field === "confirm") root.notify("Hours Worked: not reopened", "It ended more than 3 hours ago. Reopen it from the panel")
+        else if (String(r.error).indexOf("no-op") !== 0 && String(r.error).indexOf("busy") !== 0) root.notify("Hours Worked: not reopened", r.error)
       })
     }
     function startFor(company: string): string { return root.startFor(company) }
@@ -697,7 +697,7 @@ Item {
       delete terms.from
       // base: terms changed since the view was read are refused, not overwritten.
       root.contract("set", { id: c.id, from: c.inForce.from, terms: terms, base: c.base }, function(r) {
-        if (!r.ok) root.notify("Worklog: weekly guide not set", r.error)
+        if (!r.ok) root.notify("Hours Worked: weekly guide not set", r.error)
       })
       return "ok"
     }

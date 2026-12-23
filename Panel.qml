@@ -689,7 +689,7 @@ Panel {
     if (editorMode === "review") {
       editor.flushDraft()
       if (reviewId !== "") svc.back(reviewId, function(r) {
-        if (r && !r.ok && r.field === "changed") root.svc.notify("Worklog", r.error)
+        if (r && !r.ok && r.field === "changed") root.svc.notify("Hours Worked", r.error)
       })
       go("track")
     }
@@ -715,7 +715,7 @@ Panel {
       if (r && r.ok && r.view && r.view.active && r.view.active.id === id) {
         if (root.reviewId === id && root.draftIs(r.view.active.draft, summary, tags)) root.reviewDraft = JSON.stringify(r.view.active.draft)
       } else if (r && !r.ok && r.field === "changed") {
-        root.svc.notify("Worklog", r.error)
+        root.svc.notify("Hours Worked", r.error)
         if (root.page === "review" && root.reviewId === id) root.go("track")
       }
     })
@@ -784,7 +784,7 @@ Panel {
   // and the reopen page goes back to Track.
   function sendReopen(r, gap) {
     svc.reopen(r.id, r.base, true, gap, function(res) {
-      if (res && !res.ok && String(res.error).indexOf("no-op") !== 0 && String(res.error).indexOf("busy") !== 0) root.svc.notify("Worklog", res.error)
+      if (res && !res.ok && String(res.error).indexOf("no-op") !== 0 && String(res.error).indexOf("busy") !== 0) root.svc.notify("Hours Worked", res.error)
       if (root.page === "reopen") root.go("track", !(res && res.ok))
     })
   }
@@ -792,19 +792,19 @@ Panel {
   function runConfirmed() {
     dialog.opened = false
     var back = function(r) {
-      if (r && !r.ok) root.svc.notify("Worklog", r.error)
+      if (r && !r.ok) root.svc.notify("Hours Worked", r.error)
       root.companiesMode = "list"
       keyCatcher.forceActiveFocus()
     }
     // A dialog without the id it asked about sends nothing: an empty id
     // would discard whichever session is active.
-    if (confirmAction === "discard" && discardId === "") { svc.notify("Worklog", "The session changed. Nothing was discarded."); go("track") }
+    if (confirmAction === "discard" && discardId === "") { svc.notify("Hours Worked", "The session changed. Nothing was discarded."); go("track") }
     else if (confirmAction === "discard") svc.discard(function(r) {
-      if (r && !r.ok && String(r.error).indexOf("no-op") !== 0) root.svc.notify("Worklog", r.error)
+      if (r && !r.ok && String(r.error).indexOf("no-op") !== 0) root.svc.notify("Hours Worked", r.error)
       root.go("track")
     }, discardId)
     else if (confirmAction === "delete" && editingId !== "") svc.deleteSession(editingId, function(r) {
-      if (r && !r.ok) root.svc.notify("Worklog", r.error)
+      if (r && !r.ok) root.svc.notify("Hours Worked", r.error)
       root.go(root.returnPage === "month" ? "month" : "history")
     }, deleteBase)
     else if (confirmAction === "archive") svc.company("archive", { id: formCompanyId }, back)
@@ -1602,13 +1602,13 @@ Panel {
     activeColor: root.accent
     dimmed: root.sessionState === "idle"
     tooltipText: {
-      if (!root.ready) return "Worklog: service not running"
+      if (!root.ready) return "Hours Worked: service not running"
       var w = root.week ? Model.weekLine(root.week) : ""
-      if (root.sessionState === "running") return "Worklog: running" + root.liveCompanyName + " since " + Model.localHM(root.shownSince) + " · today " + Model.fmtDuration(root.svc.todaySec) + " · right-click pauses"
-      if (root.sessionState === "paused") return "Worklog: paused " + Model.fmtDuration(root.svc.pauseSec) + (root.reasonText ? " (" + root.reasonText + ")" : "") + " · right-click resumes"
-      if (root.sessionState === "ending") return "Worklog: session waiting for review"
-      if (root.several && root.svc.currentCompanyInfo) return "Worklog: next start is " + root.svc.currentCompanyInfo.name + " · " + w + " · right-click starts"
-      return "Worklog: " + w + " · right-click starts"
+      if (root.sessionState === "running") return "Hours Worked: running" + root.liveCompanyName + " since " + Model.localHM(root.shownSince) + " · today " + Model.fmtDuration(root.svc.todaySec) + " · right-click pauses"
+      if (root.sessionState === "paused") return "Hours Worked: paused " + Model.fmtDuration(root.svc.pauseSec) + (root.reasonText ? " (" + root.reasonText + ")" : "") + " · right-click resumes"
+      if (root.sessionState === "ending") return "Hours Worked: session waiting for review"
+      if (root.several && root.svc.currentCompanyInfo) return "Hours Worked: next start is " + root.svc.currentCompanyInfo.name + " · " + w + " · right-click starts"
+      return "Hours Worked: " + w + " · right-click starts"
     }
     onPressed: function(buttonCode) {
       if (!root.ready) return
@@ -1760,7 +1760,7 @@ Panel {
         title: root.page === "history" ? "History" : (root.page === "review" ? "Session ended"
           : (root.page === "away" ? "Welcome back" : (root.page === "reopen" ? "Reopen session" : (root.page === "editor" ? (root.editorMode === "new" ? "Add time" : "Edit session")
           : (root.page === "month" ? (root.monthData ? root.monthData.label : "Month")
-          : (root.page === "companies" ? root.companiesTitle : "Freelance Worklog"))))))
+          : (root.page === "companies" ? root.companiesTitle : "Hours Worked"))))))
         meta: {
           if (!root.ready) return "Service not running"
           if (root.page === "month") return root.monthMeta

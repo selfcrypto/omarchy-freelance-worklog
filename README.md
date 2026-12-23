@@ -1,6 +1,8 @@
-# Freelance Worklog
+# Hours Worked
 
-Omarchy bar plugin for freelance hours: one client or several, packages or hourly.
+Omarchy bar plugin for billable hours: one client or several, packages or hourly.
+
+It was called Freelance Worklog up to 0.3.14. The plugin id, the `worklog` commands and the data folder are the same.
 
 - Start, pause and resume from the pill or the panel; the session pauses itself on lock, idle and suspend and asks what to do when you are back.
 - Ending a session opens a review: what you did, tags, the company, the times (editable), confirm.
@@ -39,8 +41,8 @@ Run in a terminal, `plugin add` asks whether to enable it and in which bar secti
 Hyprland keys, in `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + ALT + W", "Worklog start/pause", "omarchy-shell worklog toggle")
-o.bind("SUPER + ALT + SHIFT + W", "Worklog end session", "omarchy-shell worklog stop")
+o.bind("SUPER + ALT + W", "Hours Worked start/pause", "omarchy-shell worklog toggle")
+o.bind("SUPER + ALT + SHIFT + W", "Hours Worked end session", "omarchy-shell worklog stop")
 ```
 
 `omarchy-shell worklog reopen` continues the session that ended last and counts the time since it ended as work. A session that ended more than 3 hours ago is reopened from the panel, which asks first.
