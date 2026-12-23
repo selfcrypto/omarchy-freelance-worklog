@@ -1586,5 +1586,23 @@ class Helper(unittest.TestCase):
         self.assertEqual(a["draft"], {"summary": "first and second part", "tags": ["b"]})
         self.assertEqual(a["continuesSeen"], {"summary": "first part", "tags": ["b"], "company": rec["company"]})
 
+    def test_malformed_seen_values_leave_the_live_draft(self):
+        self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("draft", "--summary", "new text", "--tags", "x", now="2026-10-27T10:35:00Z")
+        company = self.active()["session"]["company"]
+        for bad in ({"summary": None}, {"summary": 3, "tags": "a", "company": []}, {"tags": None, "company": 7}, []):
+            a = self.active()
+            a["continuesSeen"] = bad
+            with open(os.path.join(self.dir, "active.json"), "w") as f:
+                json.dump(a, f)
+            self.assertEqual(self.run_cmd("view", now="2026-10-27T10:36:00Z")["view"]["active"]["draft"], {"summary": "new text", "tags": ["x"]})
+            self.run_cmd("heartbeat", now="2026-10-27T10:37:00Z")
+            a = self.active()
+            self.assertEqual((a["draft"], a["session"]["company"]), ({"summary": "new text", "tags": ["x"]}, company))
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        self.assertEqual(self.log()["sessions"][0]["summary"], "new text")
+
 if __name__ == "__main__":
     unittest.main()

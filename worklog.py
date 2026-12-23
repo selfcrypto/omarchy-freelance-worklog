@@ -1603,12 +1603,15 @@ def sync_continued(store):
     seen = store.active.get("continuesSeen")
     if not isinstance(seen, dict):
         seen = values
+    # A stored value of the wrong type says nothing about the record: in sync.
+    kinds = {"summary": str, "tags": list, "company": (str, type(None))}
+    seen = {k: seen[k] if k in seen and isinstance(seen[k], kinds[k]) else values[k] for k in values}
     draft = store.active.setdefault("draft", {"summary": "", "tags": []})
-    if values["summary"] != seen.get("summary", values["summary"]):
+    if values["summary"] != seen["summary"]:
         draft["summary"] = values["summary"][:MAX_SUMMARY]
-    if values["tags"] != seen.get("tags", values["tags"]):
+    if values["tags"] != seen["tags"]:
         draft["tags"] = list(values["tags"])
-    if values["company"] != seen.get("company", values["company"]):
+    if values["company"] != seen["company"]:
         store.active["session"]["company"] = values["company"]
         company = company_by_id(store, values["company"])
         if company is not None and not company.get("archived"):
