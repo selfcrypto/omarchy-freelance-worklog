@@ -9,6 +9,7 @@ Newest first. Dates are release dates.
 - A reopened session shows its first start and its whole time on the panel and the pill
 - `omarchy-shell worklog reopen` counts the time since as work and is refused when the session ended more than 3 hours ago
 - A record corrected or deleted elsewhere since the panel showed it is not reopened, and a review loaded before the correction is refused
+- "Add time" on the track page is no longer cut off while a session runs
 
 ## 0.3.14 · 2026-12-04
 

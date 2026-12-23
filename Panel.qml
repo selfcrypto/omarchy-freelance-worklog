@@ -1972,7 +1972,7 @@ Panel {
 
               RowLayout {
                 width: parent.width
-                spacing: Style.space(8)
+                spacing: Style.space(4)
 
                 Button {
                   text: root.sessionState === "running" ? "Pause" : (root.sessionState === "paused" ? "Resume" : (root.sessionState === "ending" ? "Review" : "Start"))

@@ -1,7 +1,7 @@
 # Marketplace preview
 
-`preview.png` is 1920×960: the name, a tagline and three bullets on the left in the sibling
-plugins' palette (JetBrains Mono), three real panel captures fanned on the right: Track with a
+`preview.png` is 1920×960: the name, a tagline and three bullets on the left (JetBrains Mono, colours
+set in `compose_preview.py` to match the theme of the captures), three real panel captures fanned on the right: Track with a
 running session in front, Month (one company) behind on the left, the end-of-session review behind
 on the right. Only demo data: never Kike's companies or figures.
 
@@ -25,3 +25,9 @@ Scripts (maintainer copy, outside the repo): `~/.local/share/freelance-worklog-p
    result at full and half size, copy `preview-fan.png` to `preview.png`.
 5. Put the installed copy back: `git -C ~/.config/omarchy/plugins/io.github.selfcrypto.worklog
    checkout -- . && git -C ... clean -fd`, `omarchy restart shell`.
+
+Notes from the 0.3.15 retake (2026-12-23):
+
+- `demo-sessions.tsv` holds October 2026 dates: move them into the current month, with two sessions in the current week so Activity has bars
+- A panel opened over IPC lands on the monitor whose bar registered first, so check `hyprctl layers` before the grab
+- Panel edges on a 2560×1440 monitor at scale 1.33: Track and Month 1199 to 1731 by 39 to 997, review 1208 to 1740 by 39 to 769; the corners get a 12 px rounded mask
