@@ -2,6 +2,7 @@
 
 Dated entries moved out of `docs/status.md`, newest first. Not a session read.
 
+- **2026-11-04.** 0.3.9: the week guide's hours to go are capped by what keeps the package cycle on pace to Sunday. The guide's figure is then left out. A lead that covers the week reads "This week 8h 17m, nothing more needed to keep pace", a smaller one "1h 47m more keeps the cycle on pace". Behind pace and hourly cycles keep the guide's own figure.
 - **2026-11-02.** 0.3.8: the running or paused session can be edited (Enter or the pencil on the track page): times, summary, tags, company, in one write. A form opened before the session changed is refused. A start moved past its stored end is an error in every form (it used to drop the segment). Add segment starts on the first free minute. Pause reasons survive an edited start.
 - **2026-10-30.** 0.3.7: chart bars are one shape, so a translucent bar has one tone; the render check compares two pixels of a bar.
 - **2026-10-28.** 0.3.5: text fields draw the caret as a bar over the text (it used to be a character that pushed the text apart) and lay out their lines themselves.

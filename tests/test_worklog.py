@@ -1492,5 +1492,99 @@ class Helper(unittest.TestCase):
         self.assertEqual([(x["start"][11:16], x["end"][11:16]) for x in self.log()["sessions"][0]["segments"]],
                          [("08:15", "09:30"), ("10:00", "11:00")])
 
+    def cut_command(self, method, *args, now):
+        """One command whose write of a file (Store.save_log, Store.save_active) fails."""
+        spec = importlib.util.spec_from_file_location("worklog_mod", HELPER)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        def fail(store):
+            raise OSError("cut")
+        setattr(mod.Store, method, fail)
+        env = {"WORKLOG_DATA_DIR": self.dir, "WORKLOG_NOW": now, "WORKLOG_TZ": "Europe/Madrid"}
+        before = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            with self.assertRaises(OSError):
+                mod.run(list(args))
+        finally:
+            for k, v in before.items():
+                if v is None:
+                    del os.environ[k]
+                else:
+                    os.environ[k] = v
+
+    def edit_cut_before_the_session(self):
+        """A continuation in review whose record was edited (summary, tags and
+        company), the helper cut between worklog.json and active.json."""
+        rec = self.ended_session()
+        other = self.run_cmd("company", "--action", "add", "--name", "Acme Studio", now="2026-10-27T10:20:00Z")["company"]
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("stop", now="2026-10-27T11:00:00Z")
+        before = self.files()
+        self.cut_command("save_active", "update", "--id", rec["id"], "--summary", "edited", "--tags", "b, c", "--company", other,
+                         now="2026-10-27T11:01:00Z")
+        after = self.files()
+        self.assertEqual(after[1], before[1])
+        self.assertNotEqual(after[0], before[0])
+        return rec, other
+
+    def test_edit_cut_before_active_json_is_shown_and_kept_at_confirm(self):
+        rec, other = self.edit_cut_before_the_session()
+        on_disk = self.files()
+        v = self.run_cmd("view", now="2026-10-27T11:02:00Z")["view"]
+        a = v["active"]
+        self.assertEqual((a["draft"], a["company"], v["currentCompany"]), ({"summary": "edited", "tags": ["b", "c"]}, other, other))
+        # A view writes nothing.
+        self.assertEqual(self.files(), on_disk)
+        self.run_cmd("confirm", "--base", a["reviewBase"], "--summary", a["draft"]["summary"], "--tags", ", ".join(a["draft"]["tags"]),
+                     "--company", a["company"], now="2026-10-27T11:03:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["id"], s["summary"], s["tags"], s["company"]), (rec["id"], "edited", ["b", "c"], other))
+
+    def test_edit_cut_before_active_json_reaches_a_bare_confirm(self):
+        rec, other = self.edit_cut_before_the_session()
+        self.run_cmd("confirm", now="2026-10-27T11:02:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["summary"], s["tags"], s["company"]), ("edited", ["b", "c"], other))
+
+    def test_text_written_after_a_cut_edit_is_newer(self):
+        rec, other = self.edit_cut_before_the_session()
+        a = self.run_cmd("view", now="2026-10-27T11:02:00Z")["view"]["active"]
+        self.run_cmd("draft", "--id", a["id"], "--base", a["draftBase"], "--summary", "edited, and more", now="2026-10-27T11:03:00Z")
+        # The draft's write carried the rest of the edit into the file.
+        saved = self.active()
+        self.assertEqual((saved["draft"], saved["session"]["company"]), ({"summary": "edited, and more", "tags": ["b", "c"]}, other))
+        self.run_cmd("heartbeat", now="2026-10-27T11:04:00Z")
+        self.run_cmd("confirm", now="2026-10-27T11:05:00Z")
+        self.assertEqual(self.log()["sessions"][0]["summary"], "edited, and more")
+
+    def test_edit_cut_before_the_ledger_changes_nothing(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        before = self.files()
+        self.cut_command("save_log", "update", "--id", rec["id"], "--summary", "edited", "--tags", "b", now="2026-10-27T10:40:00Z")
+        self.assertEqual(self.files(), before)
+        a = self.run_cmd("stop", now="2026-10-27T11:00:00Z")["view"]["active"]
+        self.assertEqual(a["draft"], {"summary": "first part", "tags": ["a"]})
+        self.run_cmd("confirm", now="2026-10-27T11:01:00Z")
+        s = self.log()["sessions"][0]
+        self.assertEqual((s["summary"], s["tags"]), ("first part", ["a"]))
+
+    def test_a_session_reopened_by_0_3_15_is_in_sync_with_its_record(self):
+        rec = self.ended_session()
+        self.run_cmd("reopen", now="2026-10-27T10:30:00Z")
+        self.run_cmd("draft", "--summary", "first and second part", now="2026-10-27T10:35:00Z")
+        a = self.active()
+        del a["continuesSeen"]
+        with open(os.path.join(self.dir, "active.json"), "w") as f:
+            json.dump(a, f)
+        self.assertEqual(self.run_cmd("view", now="2026-10-27T10:36:00Z")["view"]["active"]["draft"]["summary"], "first and second part")
+        self.run_cmd("update", "--id", rec["id"], "--tags", "b", now="2026-10-27T10:37:00Z")
+        a = self.active()
+        self.assertEqual(a["draft"], {"summary": "first and second part", "tags": ["b"]})
+        self.assertEqual(a["continuesSeen"], {"summary": "first part", "tags": ["b"], "company": rec["company"]})
+
 if __name__ == "__main__":
     unittest.main()

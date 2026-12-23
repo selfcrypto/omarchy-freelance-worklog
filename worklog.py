@@ -1362,7 +1362,7 @@ def review_base(store):
 
 def draft_base(store):
     """Fingerprint of the summary and tags of the record a continuation adds
-    to, None without one. An edit of them replaces the draft (carry_edit), so a
+    to, None without one. An edit of them replaces the draft (sync_continued), so a
     review loaded before it must not save its older text over the edit. The
     state and the times stay out: text typed in a review is still saved when
     the session goes back to work elsewhere."""
@@ -1557,6 +1557,7 @@ def cmd_reopen(store, args, now):
         "bootId": args.boot_id or "",
         "announced": True,
         "continues": s["id"],
+        "continuesSeen": copied_fields(s),
     })
     store.log["currentCompany"] = company["id"]
 
@@ -1577,6 +1578,42 @@ def merged_into(store):
 def find_continued(store):
     cid = continues_id(store.active)
     return next((s for s in store.log["sessions"] if s["id"] == cid), None) if cid else None
+
+
+def copied_fields(record):
+    """What a continuation copies from its record, and confirm writes back."""
+    return {"summary": record.get("summary", ""), "tags": list(record.get("tags", [])), "company": record.get("company")}
+
+
+def sync_continued(store):
+    """Bring the live session up to date with an edit of the record it
+    continues, since confirm writes the session's draft and company over the
+    record. `continuesSeen` in active.json holds the record's values at the
+    last sync: a value that differs now was edited since and replaces the
+    session's own, one that does not leaves what was written on the live
+    session. Every command runs it on load, so an edit cut between
+    worklog.json and active.json is completed by the next one, and update runs
+    it again on the record it changed. A session reopened before
+    `continuesSeen` existed counts as in sync."""
+    record = find_continued(store)
+    # Merged already: the record holds the confirmed values, and the session goes.
+    if record is None or merged_into(store) is not None:
+        return
+    values = copied_fields(record)
+    seen = store.active.get("continuesSeen")
+    if not isinstance(seen, dict):
+        seen = values
+    draft = store.active.setdefault("draft", {"summary": "", "tags": []})
+    if values["summary"] != seen.get("summary", values["summary"]):
+        draft["summary"] = values["summary"][:MAX_SUMMARY]
+    if values["tags"] != seen.get("tags", values["tags"]):
+        draft["tags"] = list(values["tags"])
+    if values["company"] != seen.get("company", values["company"]):
+        store.active["session"]["company"] = values["company"]
+        company = company_by_id(store, values["company"])
+        if company is not None and not company.get("archived"):
+            store.log["currentCompany"] = values["company"]
+    store.active["continuesSeen"] = values
 
 
 def cmd_pause(store, args, now):
@@ -1860,24 +1897,6 @@ def cmd_add(store, args, now):
     store.log["sessions"].append(session)
 
 
-def carry_edit(store, record, summary, tags, company):
-    """An edit of the record the live session continues reaches that session in
-    the same command: confirm writes the session's draft and company over the
-    record, so the older copies would undo the edit. Only what the edit changes
-    is carried: a form sends every field, and a summary it left alone must not
-    replace one written on the live session since."""
-    if record is not find_continued(store):
-        return
-    draft = store.active.setdefault("draft", {"summary": "", "tags": []})
-    if summary != record.get("summary", ""):
-        draft["summary"] = summary
-    if tags != record.get("tags", []):
-        draft["tags"] = list(tags)
-    if company != record.get("company"):
-        store.active["session"]["company"] = company
-        store.log["currentCompany"] = company
-
-
 def cmd_update(store, args, now):
     s = find_session(store, args.id)
     check_base(args, session_base(s), "session", "segments")
@@ -1887,12 +1906,12 @@ def cmd_update(store, args, now):
     company = session_company(store, args, s.get("company"))
     check_no_overlap(store, segments, now, skip_id=s["id"])
     bill = clean_bill_in(args.bill_in if args.bill_in is not None else s.get("billIn"), company_by_id(store, company), segments)
-    carry_edit(store, s, summary, tags, company)
     s.update({"segments": segments, "summary": summary, "tags": tags, "company": company, "updatedAt": iso(now)})
     if bill:
         s["billIn"] = bill
     else:
         s.pop("billIn", None)
+    sync_continued(store)
 
 
 def cmd_delete(store, args, now):
@@ -2784,10 +2803,12 @@ def run(argv):
     now = now_utc()
     store = Store(cfg, now)
     try:
+        # Taken before the sync, so a current company it moves is written too.
+        before_log = json.dumps(store.log, sort_keys=True) if args.cmd in MUTATING else ""
+        sync_continued(store)
         if args.cmd == "view":
             pass
         elif args.cmd in MUTATING:
-            before_log = json.dumps(store.log, sort_keys=True)
             MUTATING[args.cmd](store, args, now)
             if args.cmd in LOG_WRITERS or json.dumps(store.log, sort_keys=True) != before_log:
                 store.save_log()
