@@ -2,6 +2,14 @@
 
 Newest first. Dates are release dates.
 
+## 0.3.15 · unreleased
+
+- The plugin is called Hours Worked. The plugin id, the `worklog` commands, the settings and the data folder are the same
+- Reopen the session that ended last ("Reopen" on the track page, key `r`, `omarchy-shell worklog reopen`). The panel asks whether the time since it ended counts as work or stays as a pause; under a minute it reopens at once and counts it. The new time is added to the same session at confirm, and discard drops only the new time
+- A reopened session shows its first start and its whole time on the panel and the pill
+- `omarchy-shell worklog reopen` counts the time since as work and is refused when the session ended more than 3 hours ago
+- A record corrected or deleted elsewhere since the panel showed it is not reopened, and a review loaded before the correction is refused
+
 ## 0.3.14 · 2026-12-04
 
 - A confirmation acts only on what it showed. Discard (track page and review), deleting a session, the review's autosave and Back, and the four answers of the away prompt carry the identity of the session, record or pause they were opened on; the helper checks it under its write lock and refuses when it changed elsewhere, with nothing written
