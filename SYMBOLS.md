@@ -23,22 +23,22 @@ On/off switch with the size and off look of the shell's ToggleSwitch and an
 - property knobInset L31
 - property pad L32
 
-## HelperRunner.qml (174 lines)
+## HelperRunner.qml (175 lines)
 Runs the helper one call at a time, in the order asked, each call in a
-- property command L24: The process to start: the payload goes on its stdin.
-- property maxQueued L25
-- property deadlineMs L27: Past the command's own `timeout -k 3 15`, as a last resort.
-- property outputLimit L28
-- property drainMs L29
-- property queue L31
-- property pending L32
-- property draining L34: A process stopped by the runner that has not exited yet.
-- property seq L35
-- property busy L36
-- function run L43: output, or "" and a failure message.
-- function pump L63
-- function settle L80: The one way a call ends; a runId that is not the pending call's is late.
-- function drained L111
+- property command L25: The process to start: the payload goes on its stdin.
+- property maxQueued L26
+- property deadlineMs L28: Past the command's own `timeout -k 3 15`, as a last resort.
+- property outputLimit L29
+- property drainMs L30
+- property queue L32
+- property pending L33
+- property draining L35: A process stopped by the runner that has not exited yet.
+- property seq L36
+- property busy L37
+- function run L44: output, or "" and a failure message.
+- function pump L64
+- function settle L81: The one way a call ends; a runId that is not the pending call's is late.
+- function drained L112
 
 ## KeyField.qml (672 lines)
 A text field without an editable Qt text control. It draws plain Text and
@@ -123,102 +123,103 @@ A text field without an editable Qt text control. It draws plain Text and
 - function hitAt L538: the caret shows at the end of its line: { pos, upstream }.
 - function positionAt L544
 
-## Model.js (995 lines)
+## Model.js (1005 lines)
 Pure helpers shared by Service.qml, Panel.qml and the editor: formatting,
 - const DAY_NAMES L6
 - const MONTH_NAMES L7
 - const MIN_SEGMENT_SEC L8
-- function pad2 L10
-- function fmtDuration L13: 4h 12m, 4h, 47m, 0m. Negative values keep their sign.
-- function fmtClock L25: The pill clock: 0:07, 1:23, 12:05 (hours and minutes).
-- function fmtHours L32: Hours for chart readouts: 3.5 -> "3h 30m".
-- function fmtMoney L35: Spanish money format, as the reports write it: 1.600 €, 42,50 €.
-- function fmtPercent L44
-- function parseIso L49
-- function isoOf L54
-- function localHM L59: Local "14:02" of an ISO instant.
-- function localDateKey L66: Local date key "2026-10-27" of an instant (ms).
-- function dateFromKey L71
-- function dayLabel L77: "Tue 27 Oct" for a date key.
-- function shortDay L83
-- function monthLabel L88
-- function addDays L94
-- function weekRange L101: "27 Oct – 2 Nov" for a Monday key.
-- function parseClock L108: "11:00", "9", "930", "9.30" -> minutes after midnight, or -1.
-- function autoColon L124: ":" stays "17:"). Anything else (".", "h", a ":" typed by hand) is kept.
-- function isoFromLocal L135: Date constructor resolves local wall time).
-- function minutesOfDay L141
-- function openSec L150: segment is open). The helper's totals count closed time only.
-- function openSecBetween L158: Seconds of the open segment inside [startMs, endMs).
-- function dayStartMs L165
-- function liveIsCurrent L168: The live session belongs to the company the track page shows.
-- function openSecMine L172
-- function sessionWorkedSec L176
-- function sessionPausedSec L182: Paused time of the live session, the running pause included.
-- function currentPauseSec L189
-- function cycleNeedByWeekEnd L198: cycle's daily pace. -1 when the cycle owes no hours.
-- function weekLive L210: cycle on pace to the week's end (`paced` when the cap applies).
-- function round2 L230: places first, so 10,05 at 10 % (100.4999... hundredths in binary) gives 1,01.
-- function money L237: the hours owed until worked passes them; hourly and mixed have no discount.
-- function cycleLive L302: card and the month page's package card). `fig` from the helper.
-- function monthLive L326
-- function openSecByPart L333: from local midnight of its first day to local midnight after its last.
-- function weekLine L340: "9h 40m of 12h · 2h 20m left · 3 days left · 47m a day"; no guide: hours only.
-- function cycleLeftLine L355: in how many days ("Cycle: 2h 18m behind pace, 37h 54m left in 23 days").
-- function weekGuideLine L363: guide, the guide's figure is left out. No guide: the week's hours.
-- function paceLine L373: spread over its days): "2h 18m behind pace", "1h ahead of pace", "on pace".
-- function uniformHourly L381: says it all); otherwise each part gets its own line.
-- function monthLine L389: The package line of a cycle: running, finished short or over, hourly, none.
-- function moneySummary L405: { label, amount }; the month page shows the whole breakdown.
-- function discountLine L420: own lines).
-- function extraDiscountLine L433: 200 € (20 %) against 50 €/h"; nothing when waived or at that rate.
-- function checkCycleRate L441: { error, value }.
-- function daysInMonth L450
-- function shiftMonth L452
-- function monthKey L457
-- function cycleFirst L459
-- function cycleBounds L462: { first, last } date keys of the cycle that starts in month `key`.
-- function cycleOf L471: Key of the cycle holding the date key.
-- function shiftCycle L480
-- function cycleLabel L487: "October 2026" for calendar cycles, else "21 Oct to 20 Nov 2026".
-- function dayMonth L498: "21 Oct" / "21 Oct 2026".
-- function ordinal L503
-- function cycleName L508
-- function companyOf L512
-- function companyName L518
-- function activeCompanies L523
-- function nextInList L531: The element after (or before) `current` in `list`, wrapping.
-- function termsLine L538: "40h · 1.600 € + VAT 21 %" or "Hourly 70 €/h + VAT 21 %".
-- const TERM_RANGES L544
-- function checkTerms L551: clean_terms and parse_day). Returns { error, field }.
-- function billChoices L573: the helper takes: "" for the session's own cycle.
-- function carriedLine L584: "2h from other dates billed in this cycle · 3h of these days billed in another cycle"
-- function sessionTip L593: that bills it when it is not the one of its dates.
-- function niceHours L610: Axis maximum in hours: the next step of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20…
-- function barHeight L616
-- function daySeries L622: The 7 bars of the week chart, the open segment added to today.
-- function weekSeries L640: The 8 bars of the trend, this week (live) last.
-- function monthOpenSecBetween L658: The live segment's seconds that count on the month page (its company, or all).
-- function dayOpenSec L666: midnight (a DST day lasts 23 or 25 hours).
-- function cycleDaySeries L672: Mondays and the days new terms start; markers where terms start.
-- function cycleWeekSeries L692: The ISO weeks touching the cycle, hours inside the cycle only.
-- function rowsFromSegments L718: midnight, `to` -1 while open). Built from stored segments.
-- function rowEndDays L741: end is earlier than the start (past midnight), else 0.
-- function rowNextMinute L750: minute it falls in would overlap it.
-- function rowInstant L757: midnight or for days), so only its minutes are compared.
-- const OVERNIGHT_MAX_SEC L768: its day.
-- function rowStartDate L769
-- function checkRows L788: joined is the row that joins the record or -1, dropped how many were left out.
-- function droppedLine L847: The form's word on the segments it leaves out.
-- function parseTags L852
-- function clip L862
-- function firstLine L867
-- function whenShort L874: "Mon 18:20" within the week before, "26 Oct 18:20" earlier.
-- function reopenLabel L886: else the day alone, so the button fits beside Start and Add time.
-- function reopenAgoSec L893: Seconds since view.reopenable ended: 0 for an end in the future.
-- function reopenEndedLine L900: The reopen page's first line: when the session ended and how long ago.
-- function recentShown L908: is on the live card, not in the list.
-- function continuesLine L915: The review of a reopened session: the record its new time is added to.
+- function queueKey L14: one it accepts.
+- function pad2 L19
+- function fmtDuration L22: 4h 12m, 4h, 47m, 0m. Negative values keep their sign.
+- function fmtClock L34: The pill clock: 0:07, 1:23, 12:05 (hours and minutes).
+- function fmtHours L41: Hours for chart readouts: 3.5 -> "3h 30m".
+- function fmtMoney L44: Spanish money format, as the reports write it: 1.600 €, 42,50 €.
+- function fmtPercent L53
+- function parseIso L58
+- function isoOf L63
+- function localHM L68: Local "14:02" of an ISO instant.
+- function localDateKey L75: Local date key "2026-10-27" of an instant (ms).
+- function dateFromKey L80
+- function dayLabel L86: "Tue 27 Oct" for a date key.
+- function shortDay L92
+- function monthLabel L97
+- function addDays L103
+- function weekRange L110: "27 Oct – 2 Nov" for a Monday key.
+- function parseClock L117: "11:00", "9", "930", "9.30" -> minutes after midnight, or -1.
+- function autoColon L133: ":" stays "17:"). Anything else (".", "h", a ":" typed by hand) is kept.
+- function isoFromLocal L144: Date constructor resolves local wall time).
+- function minutesOfDay L150
+- function openSec L159: segment is open). The helper's totals count closed time only.
+- function openSecBetween L167: Seconds of the open segment inside [startMs, endMs).
+- function dayStartMs L174
+- function liveIsCurrent L177: The live session belongs to the company the track page shows.
+- function openSecMine L181
+- function sessionWorkedSec L185
+- function sessionPausedSec L191: Paused time of the live session, the running pause included.
+- function currentPauseSec L198
+- function cycleNeedByWeekEnd L207: cycle's daily pace. -1 when the cycle owes no hours.
+- function weekLive L219: cycle on pace to the week's end (`paced` when the cap applies).
+- function round2 L239: places first, so 10,05 at 10 % (100.4999... hundredths in binary) gives 1,01.
+- function money L246: the hours owed until worked passes them; hourly and mixed have no discount.
+- function cycleLive L311: card and the month page's package card). `fig` from the helper.
+- function monthLive L335
+- function openSecByPart L342: from local midnight of its first day to local midnight after its last.
+- function weekLine L349: "9h 40m of 12h · 2h 20m left · 3 days left · 47m a day"; no guide: hours only.
+- function cycleLeftLine L364: in how many days ("Cycle: 2h 18m behind pace, 37h 54m left in 23 days").
+- function weekGuideLine L372: guide, the guide's figure is left out. No guide: the week's hours.
+- function paceLine L382: spread over its days): "2h 18m behind pace", "1h ahead of pace", "on pace".
+- function uniformHourly L390: says it all); otherwise each part gets its own line.
+- function monthLine L398: The package line of a cycle: running, finished short or over, hourly, none.
+- function moneySummary L414: { label, amount }; the month page shows the whole breakdown.
+- function discountLine L429: own lines).
+- function extraDiscountLine L442: 200 € (20 %) against 50 €/h"; nothing when waived or at that rate.
+- function checkCycleRate L450: { error, value }.
+- function daysInMonth L459
+- function shiftMonth L461
+- function monthKey L466
+- function cycleFirst L468
+- function cycleBounds L471: { first, last } date keys of the cycle that starts in month `key`.
+- function cycleOf L480: Key of the cycle holding the date key.
+- function shiftCycle L489
+- function cycleLabel L496: "October 2026" for calendar cycles, else "21 Oct to 20 Nov 2026".
+- function dayMonth L507: "21 Oct" / "21 Oct 2026".
+- function ordinal L512
+- function cycleName L517
+- function companyOf L521
+- function companyName L527
+- function activeCompanies L532
+- function nextInList L540: The element after (or before) `current` in `list`, wrapping.
+- function termsLine L547: "40h · 1.600 € + VAT 21 %" or "Hourly 70 €/h + VAT 21 %".
+- const TERM_RANGES L553
+- function checkTerms L560: clean_terms and parse_day). Returns { error, field }.
+- function billChoices L582: the helper takes: "" for the session's own cycle.
+- function carriedLine L593: "2h from other dates billed in this cycle · 3h of these days billed in another cycle"
+- function sessionTip L602: that bills it when it is not the one of its dates.
+- function niceHours L619: Axis maximum in hours: the next step of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20…
+- function barHeight L625
+- function daySeries L631: The 7 bars of the week chart, the open segment added to today.
+- function weekSeries L649: The 8 bars of the trend, this week (live) last.
+- function monthOpenSecBetween L667: The live segment's seconds that count on the month page (its company, or all).
+- function dayOpenSec L675: midnight (a DST day lasts 23 or 25 hours).
+- function cycleDaySeries L681: Mondays and the days new terms start; markers where terms start.
+- function cycleWeekSeries L701: The ISO weeks touching the cycle, hours inside the cycle only.
+- function rowsFromSegments L727: midnight, `to` -1 while open). Built from stored segments.
+- function rowEndDays L750: end is earlier than the start (past midnight), else 0.
+- function rowNextMinute L759: minute it falls in would overlap it.
+- function rowInstant L766: midnight or for days), so only its minutes are compared.
+- const OVERNIGHT_MAX_SEC L777: its day.
+- function rowStartDate L778
+- function checkRows L797: joined is the row that joins the record or -1, dropped how many were left out.
+- function droppedLine L856: The form's word on the segments it leaves out.
+- function parseTags L861
+- function clip L871
+- function firstLine L876
+- function whenShort L883: "Mon 18:20" within the week before, "26 Oct 18:20" earlier.
+- function reopenLabel L895: else the day alone, so the button fits beside Start and Add time.
+- function reopenAgoSec L902: Seconds since view.reopenable ended: 0 for an end in the future.
+- function reopenEndedLine L909: The reopen page's first line: when the session ended and how long ago.
+- function recentShown L917: is on the live card, not in the list.
+- function continuesLine L924: The review of a reopened session: the record its new time is added to.
 
 ## Panel.qml (3495 lines)
 Worklog: a bar pill (the running clock) with a panel of seven pages.
@@ -548,28 +549,28 @@ A column chart drawn with Rectangles: one bar per entry of `series`
 - property thinLabels L49
 - function barColor L53
 
-## tests/helper/run.sh (16 lines)
+## tests/helper/run.sh (17 lines)
 HelperRunner under Quickshell: bash tests/helper/run.sh
 
-## tests/helper/runner.qml (132 lines)
+## tests/helper/runner.qml (152 lines)
 HelperRunner against fake helpers (sh one-liners). Each case logs one line
-- property log L10
-- property step L11
-- function check L12
-- function next L13
-- property echo L17
-- property slow L18
-- property cases L20
+- property log L11
+- property step L12
+- function check L13
+- function next L14
+- property echo L18
+- property slow L19
+- property cases L21
 
-## tests/model.test.js (626 lines)
+## tests/model.test.js (635 lines)
 Model.js: TZ=Europe/Madrid node --test tests
-- const NOW L7
-- function pkg L9
-- function view L16
-- const RECORD_END L269: A record that ended at 11:00:00, reopened with the time since as work.
-- const JOINED L270
+- const NOW L16
+- function pkg L18
+- function view L25
+- const RECORD_END L278: A record that ended at 11:00:00, reopened with the time since as work.
+- const JOINED L279
 
-## tests/panel/run.py (853 lines)
+## tests/panel/run.py (855 lines)
 Panel forms across a close: the real Panel.qml under qs, offscreen, with a
 - const REPO L61
 - const SHELL L62
@@ -579,9 +580,9 @@ Panel forms across a close: the real Panel.qml under qs, offscreen, with a
 - const SERVICE_SHELL L412
 - def service_checks(p, views) L451
 - const BOTH_RUN L480
-- const BOTH_SHELL L506
-- def both_checks(p, views) L588
-- def main() L615
+- const BOTH_SHELL L508
+- def both_checks(p, views) L590
+- def main() L617
 
 ## tests/paste/copy.qml (14 lines)
 KeyField's copy and cut (bin/wl-copy records them; WLCOPY_FAIL makes it

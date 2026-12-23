@@ -479,11 +479,13 @@ def service_checks(p, views):
 # helper answer or a failure (a stopped helper, a full queue).
 BOTH_RUN = """  property var probeAnswers: ({})
   // Drafts held in the queue, then answered as HelperRunner answers merged
-  // drafts: the last one is written and every caller gets its result.
+  // drafts: the last one is written and every caller gets its result. Only
+  // drafts with the same key merge (tests/helper runs the others).
   property bool probeHold: false
   property var probeHeld: []
   function probeRelease() {
     var held = probeHeld, last = held[held.length - 1].args
+    if (held.some(function(h) { return Model.queueKey(h.args) !== Model.queueKey(last) })) console.log("PROBE drafts apart")
     probeHeld = []
     var v = JSON.parse(JSON.stringify(view))
     v.active.draft = { summary: last[last.indexOf("--summary") + 1],

@@ -13,7 +13,8 @@ import Quickshell.Io
 //
 // The queue is bounded: at most `maxQueued` calls wait. Reads ("view") and
 // heartbeats waiting already take the newer request's place, and a draft
-// replaces a draft at the end of the queue, so repeated refreshes never pile
+// replaces a draft at the end of the queue when both were typed on the same
+// session and base (the key says so), so repeated refreshes never pile
 // up. A call over the bound is refused (`run` returns false) and never
 // dropped later: the caller says so on screen. Billing changes keep their
 // order and each gets its own answer.
@@ -35,8 +36,8 @@ Item {
   property int seq: 0
   readonly property bool busy: pending !== null || draining !== null || queue.length > 0
 
-  // key: "view" and "heartbeat" merge with one waiting anywhere, "draft"
-  // with one waiting last; anything else ("") is its own call. handle(text,
+  // key (Model.queueKey): "view" and "heartbeat" merge with one waiting
+  // anywhere, "draft ..." with the same key waiting last; anything else ("") is its own call. handle(text,
   // failure), when given, runs once per call (the newest merged one's) and
   // every done gets what it returns; without it, done(text, failure) gets the
   // output, or "" and a failure message.
@@ -45,7 +46,7 @@ Item {
     var job = null
     if (key === "view" || key === "heartbeat") {
       for (var i = 0; i < queue.length; i++) if (queue[i].key === key) job = queue[i]
-    } else if (key === "draft" && queue.length && queue[queue.length - 1].key === "draft") {
+    } else if (String(key).indexOf("draft") === 0 && queue.length && queue[queue.length - 1].key === key) {
       job = queue[queue.length - 1]
     }
     if (job) {

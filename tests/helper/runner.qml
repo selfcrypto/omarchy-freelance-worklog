@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "."
+import "Model.js" as Model
 
 // HelperRunner against fake helpers (sh one-liners). Each case logs one line
 // "CASE name ok|FAIL detail"; run.sh wants every case ok. Cases run one after
@@ -75,6 +76,25 @@ Scope {
       var full = r.queue.length
       later.go(2000, function() {
         t.check("coalesce", full === 3 && JSON.stringify(got) === JSON.stringify(["view4", "view4", "view4", "view4", "hb2", "d1"]), { full: full, got: got })
+      })
+    },
+    // Two panels' drafts: one of the same session and draftBase replaces the
+    // one waiting last, one of another base or session is a call of its own,
+    // so a stale draft is refused alone and the valid one is saved.
+    function() {
+      var got = []
+      var draft = function(name, id, base, text) {
+        var args = ["draft"].concat(id ? ["--id", id] : []).concat(base ? ["--base", base] : []).concat(["--summary", text, "--tags", ""])
+        r.run(base === "old" ? "refused" : text, Model.queueKey(args), function(out) { got.push(name + "=" + out) })
+      }
+      r.command = t.slow
+      r.run("busy", "", null)
+      draft("B", "s1", "new", "typed")
+      draft("B", "s1", "new", "typed more")
+      draft("A", "s1", "old", "stale")
+      draft("C", "s2", "", "other session")
+      later.go(2000, function() {
+        t.check("draft-identity", JSON.stringify(got) === JSON.stringify(["B=typed more", "B=typed more", "A=refused", "C=other session"]), got)
       })
     },
     // A helper killed by its own timeout (124), by a signal, or ending with an

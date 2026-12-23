@@ -4,6 +4,15 @@ const test = require("node:test")
 const assert = require("node:assert")
 const M = require("../Model.js")
 
+test("queue keys: drafts merge only on the same session and base", () => {
+  const draft = (id, base, text) => ["draft"].concat(id ? ["--id", id] : [], base ? ["--base", base] : [], ["--summary", text, "--tags", ""])
+  assert.equal(M.queueKey(draft("s1", "b1", "a")), M.queueKey(draft("s1", "b1", "--summary")))
+  const keys = [draft("s1", "b1", "a"), draft("s1", "b2", "a"), draft("s2", "b1", "a"), draft("s1", "", "a"), draft("", "", "a")].map(M.queueKey)
+  assert.equal(new Set(keys).size, 5)
+  assert.ok(keys.every((k) => k.indexOf("draft") === 0))
+  assert.deepEqual([["view"], ["heartbeat", "--at", "x"], ["confirm"], ["update", "--id", "s1"]].map(M.queueKey), ["view", "heartbeat", "", ""])
+})
+
 const NOW = Date.parse("2026-10-27T17:30:00Z") // Tue 18:30 Madrid
 
 function pkg(from, to, days, hours, fee, worked, cycleDays) {

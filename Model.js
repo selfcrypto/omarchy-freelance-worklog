@@ -7,6 +7,15 @@ var DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 var MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 var MIN_SEGMENT_SEC = 60
 
+// The queue key of a helper call (HelperRunner): calls with the same key merge
+// while they wait, "" never does. A draft's key holds the session and base it
+// was typed on (--id, --base): one the helper refuses never takes the place of
+// one it accepts.
+function queueKey(args) {
+  if (args[0] === "draft") return args.slice(0, Math.max(1, args.indexOf("--summary"))).join(" ")
+  return args[0] === "view" || args[0] === "heartbeat" ? args[0] : ""
+}
+
 function pad2(n) { return (n < 10 ? "0" : "") + n }
 
 // 4h 12m, 4h, 47m, 0m. Negative values keep their sign.
@@ -990,6 +999,7 @@ if (typeof module !== "undefined") {
     rowNextMinute: rowNextMinute,
     parseTags: parseTags,
     clip: clip,
-    firstLine: firstLine
+    firstLine: firstLine,
+    queueKey: queueKey
   }
 }

@@ -147,11 +147,11 @@ Item {
   }
   readonly property bool helperBusy: helperRunner.busy
 
-  // Reads and heartbeats waiting merge with a newer one; a draft replaces a
-  // draft waiting last. A call over the queue's bound is refused on screen.
+  // Reads and heartbeats waiting merge with a newer one; a draft replaces one
+  // of the same session and base waiting last (Model.queueKey). A call over the queue's bound is refused on screen.
   // Each helper answer is handled once, then every caller's done gets it.
   function run(args, done) {
-    var key = args[0] === "view" || args[0] === "heartbeat" || args[0] === "draft" ? args[0] : ""
+    var key = Model.queueKey(args)
     var reads = ["view", "month", "sessions", "heartbeat"].indexOf(args[0]) >= 0
     var payload = JSON.stringify(args.concat(["--config", configJson]))
     if (!helperRunner.run(payload, key, done || null, function(text, failure) { return root.handle(text, failure, reads) })) {
